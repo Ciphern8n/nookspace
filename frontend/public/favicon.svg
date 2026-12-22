@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="NookSpace">
+  <rect width="40" height="40" rx="9" fill="#ffffff"/>
+  <path d="M8 33V19C8 12.37 13.37 7 20 7s12 5.37 12 12v14H8Z" fill="#14243a"/>
+  <path d="M14.5 33V19.5a5.5 5.5 0 0 1 11 0V33h-11Z" fill="#ffffff"/>
+  <circle cx="22.7" cy="23.6" r="1.5" fill="#20b8a6"/>
+  <rect x="4" y="31" width="32" height="4" rx="2" fill="#20b8a6"/>
+</svg>
