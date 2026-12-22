@@ -122,9 +122,10 @@ building.
 
 ### Demo accounts (created by `scripts.seed`)
 
-These accounts are for local development and demo environments only. `scripts.seed` refuses to
-create them when `ENVIRONMENT=production` (or `prod`); production instead bootstraps a single
-manager from `MANAGER_EMAIL` / `MANAGER_PASSWORD`.
+These accounts are for local development and demo environments only. `scripts.seed` only creates
+them when `ENVIRONMENT` is `development`, `dev`, `local`, or `test`; production (`production` /
+`prod`) instead bootstraps a single manager from `MANAGER_EMAIL` / `MANAGER_PASSWORD`. Any other
+or blank `ENVIRONMENT` value is refused rather than falling back to the demo seed.
 
 | Role     | Email                    | Password      | Notes                                  |
 | -------- | ------------------------ | ------------- | -------------------------------------- |
@@ -146,10 +147,10 @@ credentials in local development builds only.
 | `JWT_SECRET` | yes | Signing secret, at least 32 characters |
 | `JWT_ALGORITHM` | no | Defaults to `HS256` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | no | Defaults to `60` |
-| `ENVIRONMENT` | no | `development` / `production`; enables HSTS in production |
+| `ENVIRONMENT` | no | `development` (default) / `production`; production enables HSTS; demo seed only allowed in development, dev, local, or test |
 | `CORS_ORIGINS` | production | Comma-separated browser origins allowed to call the API |
 | `FRONTEND_BASE_URL` | production | Public frontend origin (used for links/emails) |
-| `MANAGER_EMAIL`, `MANAGER_PASSWORD`, `MANAGER_FULL_NAME` | production bootstrap | Initial manager account created once by `scripts.seed`; demo passwords are rejected |
+| `MANAGER_EMAIL`, `MANAGER_PASSWORD`, `MANAGER_FULL_NAME` | production bootstrap | Initial manager account created once by `scripts.seed`; demo emails and passwords (case-insensitively) are rejected, and inactive existing managers are not reactivated |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Sprint 2 | University email verification delivery |
 | `HOLIDAY_PROVIDER_URL`, `HOLIDAY_PROVIDER_TIMEOUT_SECONDS`, `HOLIDAY_CACHE_TTL_SECONDS` | no | Nager.Date holiday provider settings |
 
@@ -294,9 +295,12 @@ warnings for `Button.tsx` and `Toast.tsx`, which intentionally export helper hoo
    MANAGER_PASSWORD='<unique-password-at-least-8-chars>' \
    python -m scripts.seed
    ```
-   Existing manager accounts are left unchanged, so rotating `MANAGER_PASSWORD` later does not
-   reset a password that was changed in the app. The demo seed remains available only when
-   `ENVIRONMENT` is not `production`.
+   Existing active manager accounts are left unchanged, so rotating `MANAGER_PASSWORD` later does
+   not reset a password that was changed in the app. The bootstrap refuses demo email addresses,
+   inactive existing manager accounts, and demo passwords (case-insensitively). If active demo
+   accounts from an older seed are found, it prints a warning on stderr (see Security notes for
+   cleanup). Demo seeding remains available only when `ENVIRONMENT` is `development`, `dev`,
+   `local`, or `test`; any other or blank value is refused.
 
 ### Backend — Render
 
@@ -354,7 +358,8 @@ NS-12, NS-13, NS-14, NS-15, NS-16 and NS-17.
 - Manager accounts are never creatable through public registration. In production the first
   manager is bootstrapped from `MANAGER_EMAIL` / `MANAGER_PASSWORD`, and the demo accounts with
   known passwords are never seeded; the login page demo buttons are stripped from production
-  builds.
+  builds. The bootstrap also rejects demo email addresses, refuses to reactivate an inactive
+  manager, and warns on stderr if active demo accounts remain in the database.
 - If a production database was seeded before this guard existed, disable the demo accounts and
   invalidate their sessions, then bootstrap a fresh manager with unique credentials:
   ```sql

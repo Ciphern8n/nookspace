@@ -17,6 +17,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from pydantic import EmailStr, TypeAdapter, ValidationError  # noqa: E402
 from sqlalchemy import func, select  # noqa: E402
+from sqlalchemy.exc import IntegrityError  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.core.config import Settings, get_settings  # noqa: E402
@@ -68,7 +69,10 @@ DEMO_USERS = [
     },
 ]
 
+DEMO_EMAILS = tuple(user["email"].lower() for user in DEMO_USERS)
 DEMO_PASSWORDS = frozenset(user["password"] for user in DEMO_USERS)
+DEMO_PASSWORD_FOLDS = frozenset(password.casefold() for password in DEMO_PASSWORDS)
+DEMO_SEED_ENVIRONMENTS = frozenset({"development", "dev", "local", "test"})
 EMAIL_ADAPTER = TypeAdapter(EmailStr)
 
 ROOMS = [
@@ -265,6 +269,25 @@ def datetime_now():
     return datetime.now(UTC)
 
 
+def _demo_seed_allowed(settings: Settings) -> bool:
+    return settings.environment.strip().lower() in DEMO_SEED_ENVIRONMENTS
+
+
+def _demo_seed_disabled_message(settings: Settings) -> str:
+    if settings.is_production:
+        return (
+            "Demo data seeding is disabled when ENVIRONMENT=production. "
+            "Use the MANAGER_EMAIL / MANAGER_PASSWORD bootstrap instead."
+        )
+    environment = settings.environment.strip() or "<empty>"
+    return (
+        f"Demo data seeding is disabled for ENVIRONMENT={environment!r}; "
+        "it is only allowed for development, dev, local, or test. "
+        "Set ENVIRONMENT=development for local demo data, or ENVIRONMENT=production "
+        "with MANAGER_EMAIL / MANAGER_PASSWORD for the production bootstrap."
+    )
+
+
 def _validated_manager_bootstrap(settings: Settings) -> tuple[str, str, str]:
     email = settings.manager_email.strip().lower()
     password = settings.manager_password
@@ -281,7 +304,15 @@ def _validated_manager_bootstrap(settings: Settings) -> tuple[str, str, str]:
     except ValidationError as exc:
         raise SystemExit("MANAGER_EMAIL must be a valid email address.") from exc
 
-    if password in DEMO_PASSWORDS:
+    if len(email) > 255:
+        raise SystemExit("MANAGER_EMAIL must be at most 255 characters.")
+    if email in DEMO_EMAILS:
+        raise SystemExit("MANAGER_EMAIL must not reuse a demo email address.")
+    if len(full_name) > 120:
+        raise SystemExit("MANAGER_FULL_NAME must be at most 120 characters.")
+    if not password.strip():
+        raise SystemExit("MANAGER_PASSWORD must not be blank or whitespace only.")
+    if password.casefold() in DEMO_PASSWORD_FOLDS:
         raise SystemExit("MANAGER_PASSWORD must not reuse a demo password.")
     if not 8 <= len(password) <= 128:
         raise SystemExit("MANAGER_PASSWORD must contain between 8 and 128 characters.")
@@ -289,18 +320,47 @@ def _validated_manager_bootstrap(settings: Settings) -> tuple[str, str, str]:
     return email, password, full_name
 
 
+def _warn_about_active_demo_accounts(db: Session) -> None:
+    active_emails = list(
+        db.scalars(
+            select(User.email)
+            .where(func.lower(User.email).in_(DEMO_EMAILS), User.is_active.is_(True))
+            .order_by(User.email)
+        ).all()
+    )
+    if not active_emails:
+        return
+    print(
+        "WARNING: active demo accounts with publicly known passwords still exist: "
+        + ", ".join(active_emails)
+        + ". Disable them and bump token_version (see README security notes).",
+        file=sys.stderr,
+    )
+
+
+def _handle_existing_manager(existing: User, email: str) -> User:
+    if existing.role != UserRole.MANAGER.value:
+        raise SystemExit(
+            f"The account {email} already exists with role {existing.role}; "
+            "use a different MANAGER_EMAIL or promote it manually."
+        )
+    if not existing.is_active:
+        raise SystemExit(
+            f"The manager account {email} already exists but is inactive; "
+            "refusing to reactivate it automatically. Use a different MANAGER_EMAIL "
+            "or reactivate it deliberately."
+        )
+    print(f"Manager account {email} already exists; leaving it unchanged.")
+    return existing
+
+
 def seed_production_manager(db: Session, settings: Settings) -> User:
     email, password, full_name = _validated_manager_bootstrap(settings)
+    _warn_about_active_demo_accounts(db)
 
     existing = db.scalar(select(User).where(func.lower(User.email) == email))
     if existing is not None:
-        if existing.role != UserRole.MANAGER.value:
-            raise SystemExit(
-                f"The account {email} already exists with role {existing.role}; "
-                "use a different MANAGER_EMAIL or promote it manually."
-            )
-        print(f"Manager account {email} already exists; leaving it unchanged.")
-        return existing
+        return _handle_existing_manager(existing, email)
 
     user = User(
         full_name=full_name,
@@ -310,7 +370,14 @@ def seed_production_manager(db: Session, settings: Settings) -> User:
         is_active=True,
     )
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raced = db.scalar(select(User).where(func.lower(User.email) == email))
+        if raced is None:
+            raise
+        return _handle_existing_manager(raced, email)
     db.refresh(user)
     print(f"Created production manager account {email}.")
     return user
@@ -318,11 +385,8 @@ def seed_production_manager(db: Session, settings: Settings) -> User:
 
 def seed_demo_data(db: Session, *, settings: Settings | None = None) -> dict[str, int]:
     active_settings = settings or get_settings()
-    if active_settings.is_production:
-        raise RuntimeError(
-            "Demo data seeding is disabled when ENVIRONMENT=production. "
-            "Use the MANAGER_EMAIL / MANAGER_PASSWORD bootstrap instead."
-        )
+    if not _demo_seed_allowed(active_settings):
+        raise RuntimeError(_demo_seed_disabled_message(active_settings))
 
     today = date.today()
     summary = {"users_created": 0, "rooms_created": 0, "holidays_created": 0}
@@ -458,6 +522,9 @@ def _table_counts(db: Session) -> dict[str, int]:
 
 def main() -> None:
     active_settings = get_settings()
+    if not active_settings.is_production and not _demo_seed_allowed(active_settings):
+        raise SystemExit(_demo_seed_disabled_message(active_settings))
+
     with SessionLocal() as db:
         if active_settings.is_production:
             seed_production_manager(db, active_settings)
