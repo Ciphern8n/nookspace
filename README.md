@@ -52,7 +52,7 @@ foundation: a FastAPI + PostgreSQL backend and a React + TypeScript + Tailwind f
 │   │   ├── schemas/           # Pydantic request/response schemas
 │   │   └── services/          # auth, pricing, availability, holiday, reservations, admin
 │   ├── migrations/            # Alembic environment and initial migration
-│   ├── scripts/seed.py        # idempotent demo data
+│   ├── scripts/seed.py        # dev demo data + production manager bootstrap
 │   ├── tests/                 # unit + integration tests
 │   ├── alembic.ini
 │   ├── pyproject.toml
@@ -122,6 +122,10 @@ building.
 
 ### Demo accounts (created by `scripts.seed`)
 
+These accounts are for local development and demo environments only. `scripts.seed` refuses to
+create them when `ENVIRONMENT=production` (or `prod`); production instead bootstraps a single
+manager from `MANAGER_EMAIL` / `MANAGER_PASSWORD`.
+
 | Role     | Email                    | Password      | Notes                                  |
 | -------- | ------------------------ | ------------- | -------------------------------------- |
 | Manager  | `manager@nookspace.dz`   | `Manager123!` | Sees the manager operations overview   |
@@ -130,7 +134,7 @@ building.
 | Customer | `karim@nookspace.dz`     | `Student123!` | No university email                    |
 
 The login page includes one-click "Customer demo" and "Manager demo" buttons that fill these
-credentials.
+credentials in local development builds only.
 
 ## Environment variables
 
@@ -145,6 +149,7 @@ credentials.
 | `ENVIRONMENT` | no | `development` / `production`; enables HSTS in production |
 | `CORS_ORIGINS` | production | Comma-separated browser origins allowed to call the API |
 | `FRONTEND_BASE_URL` | production | Public frontend origin (used for links/emails) |
+| `MANAGER_EMAIL`, `MANAGER_PASSWORD`, `MANAGER_FULL_NAME` | production bootstrap | Initial manager account created once by `scripts.seed`; demo passwords are rejected |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Sprint 2 | University email verification delivery |
 | `HOLIDAY_PROVIDER_URL`, `HOLIDAY_PROVIDER_TIMEOUT_SECONDS`, `HOLIDAY_CACHE_TTL_SECONDS` | no | Nager.Date holiday provider settings |
 
@@ -272,14 +277,26 @@ warnings for `Button.tsx` and `Toast.tsx`, which intentionally export helper hoo
 
 1. Provision a Neon PostgreSQL database (the v0 Neon integration already provides `DATABASE_URL`
    in this workspace).
-2. Apply migrations and seed demo data once:
+2. Apply migrations:
    ```bash
    cd backend
    alembic upgrade head
-   python -m scripts.seed
    ```
    The initial migration requires `btree_gist`; Neon permits this trusted extension and the
    migration creates it automatically.
+3. Bootstrap the first manager with a unique password. With `ENVIRONMENT=production`,
+   `python -m scripts.seed` will never create the demo accounts; it requires
+   `MANAGER_EMAIL` and `MANAGER_PASSWORD` (and optional `MANAGER_FULL_NAME`) and creates that
+   manager idempotently:
+   ```bash
+   cd backend
+   MANAGER_EMAIL=you@your-domain.dz \
+   MANAGER_PASSWORD='<unique-password-at-least-8-chars>' \
+   python -m scripts.seed
+   ```
+   Existing manager accounts are left unchanged, so rotating `MANAGER_PASSWORD` later does not
+   reset a password that was changed in the app. The demo seed remains available only when
+   `ENVIRONMENT` is not `production`.
 
 ### Backend — Render
 
@@ -290,7 +307,10 @@ Use [`render.yaml`](render.yaml) as a Blueprint (or create a Web Service manuall
 - Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 - Health check path: `/health`
 - Environment: `DATABASE_URL` (Neon), `JWT_SECRET` (Render can generate one), `ENVIRONMENT=production`,
-  `CORS_ORIGINS` (your Vercel URL), `FRONTEND_BASE_URL` (your Vercel URL).
+  `CORS_ORIGINS` (your Vercel URL), `FRONTEND_BASE_URL` (your Vercel URL), and the one-time
+  bootstrap values `MANAGER_EMAIL` / `MANAGER_PASSWORD` for the manager account.
+- After the first deploy, run `python -m scripts.seed` once from the Render Shell to create the
+  manager account. Running it again is safe and leaves the existing account untouched.
 
 Render free instances spin down when idle; the first request may take several seconds. The
 frontend shows a "waking up" message on network/timeout errors, and public GETs retry once.
@@ -331,5 +351,17 @@ NS-12, NS-13, NS-14, NS-15, NS-16 and NS-17.
 - The frontend stores the bearer token and user summary in `localStorage` and sends it via the
   `Authorization` header; every React route that renders private data is wrapped in `RequireAuth`
   and every backend endpoint re-checks ownership/RBAC independently of the UI.
-- Manager accounts are never creatable through public registration; the seeded manager is the
-  only manager by default.
+- Manager accounts are never creatable through public registration. In production the first
+  manager is bootstrapped from `MANAGER_EMAIL` / `MANAGER_PASSWORD`, and the demo accounts with
+  known passwords are never seeded; the login page demo buttons are stripped from production
+  builds.
+- If a production database was seeded before this guard existed, disable the demo accounts and
+  invalidate their sessions, then bootstrap a fresh manager with unique credentials:
+  ```sql
+  UPDATE users
+  SET is_active = false, token_version = token_version + 1
+  WHERE email IN (
+    'manager@nookspace.dz', 'student@nookspace.dz',
+    'amina@nookspace.dz', 'karim@nookspace.dz'
+  );
+  ```

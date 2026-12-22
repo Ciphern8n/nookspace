@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     resend_api_key: str = ""
     email_from: str = "NookSpace <onboarding@resend.dev>"
 
+    manager_email: str = ""
+    manager_password: str = ""
+    manager_full_name: str = "NookSpace Manager"
+
     holiday_provider_url: str = "https://date.nager.at/api/v3"
     holiday_provider_timeout_seconds: float = 2.5
     holiday_cache_ttl_seconds: int = 86400

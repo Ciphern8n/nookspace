@@ -199,30 +199,32 @@ export function LoginPage() {
           </Link>
         </p>
 
-        <div className="mt-8 rounded-2xl border border-border bg-surface p-5">
-          <p className="text-sm font-semibold text-foreground">Try a demo account</p>
-          <p className="mt-1 text-sm leading-6 text-muted-foreground">
-            Seeded accounts you can use to explore the app right away.
-          </p>
-          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1"
-              onClick={() => fillDemo("customer")}
-            >
-              Customer demo
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1"
-              onClick={() => fillDemo("manager")}
-            >
-              Manager demo
-            </Button>
+        {import.meta.env.DEV ? (
+          <div className="mt-8 rounded-2xl border border-border bg-surface p-5">
+            <p className="text-sm font-semibold text-foreground">Try a demo account</p>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              Seeded accounts you can use to explore the app right away.
+            </p>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={() => fillDemo("customer")}
+              >
+                Customer demo
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={() => fillDemo("manager")}
+              >
+                Manager demo
+              </Button>
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
     </AuthShell>
   );

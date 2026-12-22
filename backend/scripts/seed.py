@@ -15,9 +15,11 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from pydantic import EmailStr, TypeAdapter, ValidationError  # noqa: E402
 from sqlalchemy import func, select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app.core.config import Settings, get_settings  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
 from app.models import (  # noqa: E402
@@ -65,6 +67,9 @@ DEMO_USERS = [
         "role": UserRole.CUSTOMER.value,
     },
 ]
+
+DEMO_PASSWORDS = frozenset(user["password"] for user in DEMO_USERS)
+EMAIL_ADAPTER = TypeAdapter(EmailStr)
 
 ROOMS = [
     {
@@ -260,7 +265,65 @@ def datetime_now():
     return datetime.now(UTC)
 
 
-def seed_demo_data(db: Session) -> dict[str, int]:
+def _validated_manager_bootstrap(settings: Settings) -> tuple[str, str, str]:
+    email = settings.manager_email.strip().lower()
+    password = settings.manager_password
+    full_name = settings.manager_full_name.strip() or "NookSpace Manager"
+
+    if not email or not password:
+        raise SystemExit(
+            "Refusing to seed demo accounts when ENVIRONMENT=production. "
+            "Set MANAGER_EMAIL and MANAGER_PASSWORD to create the initial manager account."
+        )
+
+    try:
+        email = str(EMAIL_ADAPTER.validate_python(email))
+    except ValidationError as exc:
+        raise SystemExit("MANAGER_EMAIL must be a valid email address.") from exc
+
+    if password in DEMO_PASSWORDS:
+        raise SystemExit("MANAGER_PASSWORD must not reuse a demo password.")
+    if not 8 <= len(password) <= 128:
+        raise SystemExit("MANAGER_PASSWORD must contain between 8 and 128 characters.")
+
+    return email, password, full_name
+
+
+def seed_production_manager(db: Session, settings: Settings) -> User:
+    email, password, full_name = _validated_manager_bootstrap(settings)
+
+    existing = db.scalar(select(User).where(func.lower(User.email) == email))
+    if existing is not None:
+        if existing.role != UserRole.MANAGER.value:
+            raise SystemExit(
+                f"The account {email} already exists with role {existing.role}; "
+                "use a different MANAGER_EMAIL or promote it manually."
+            )
+        print(f"Manager account {email} already exists; leaving it unchanged.")
+        return existing
+
+    user = User(
+        full_name=full_name,
+        email=email,
+        password_hash=hash_password(password),
+        role=UserRole.MANAGER.value,
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    print(f"Created production manager account {email}.")
+    return user
+
+
+def seed_demo_data(db: Session, *, settings: Settings | None = None) -> dict[str, int]:
+    active_settings = settings or get_settings()
+    if active_settings.is_production:
+        raise RuntimeError(
+            "Demo data seeding is disabled when ENVIRONMENT=production. "
+            "Use the MANAGER_EMAIL / MANAGER_PASSWORD bootstrap instead."
+        )
+
     today = date.today()
     summary = {"users_created": 0, "rooms_created": 0, "holidays_created": 0}
 
@@ -382,17 +445,28 @@ def seed_demo_data(db: Session) -> dict[str, int]:
     return summary
 
 
+def _table_counts(db: Session) -> dict[str, int]:
+    return {
+        "users": db.scalar(select(func.count(User.id))) or 0,
+        "rooms": db.scalar(select(func.count(Room.id))) or 0,
+        "equipment": db.scalar(select(func.count(Equipment.id))) or 0,
+        "holidays": db.scalar(select(func.count(Holiday.id))) or 0,
+        "closures": db.scalar(select(func.count(RoomClosure.id))) or 0,
+        "reservations": db.scalar(select(func.count(Reservation.id))) or 0,
+    }
+
+
 def main() -> None:
+    active_settings = get_settings()
     with SessionLocal() as db:
-        summary = seed_demo_data(db)
-        counts = {
-            "users": db.scalar(select(func.count(User.id))) or 0,
-            "rooms": db.scalar(select(func.count(Room.id))) or 0,
-            "equipment": db.scalar(select(func.count(Equipment.id))) or 0,
-            "holidays": db.scalar(select(func.count(Holiday.id))) or 0,
-            "closures": db.scalar(select(func.count(RoomClosure.id))) or 0,
-            "reservations": db.scalar(select(func.count(Reservation.id))) or 0,
-        }
+        if active_settings.is_production:
+            seed_production_manager(db, active_settings)
+            print("Production bootstrap complete:", {"totals": _table_counts(db)})
+            return
+
+        summary = seed_demo_data(db, settings=active_settings)
+        counts = _table_counts(db)
+
     print(
         "Seed complete:",
         {**summary, "totals": counts},
