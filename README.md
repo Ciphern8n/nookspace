@@ -4,7 +4,7 @@
 
 # NookSpace
 
-[![CI](https://github.com/moriaty-ctrls-projects/v0-nookspace-project-master-prompt-bLSjorCbfKU/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/moriaty-ctrls-projects/v0-nookspace-project-master-prompt-bLSjorCbfKU/actions/workflows/ci.yml)
+[![CI](https://github.com/Ciphern8n/nookspace/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ciphern8n/nookspace/actions/workflows/ci.yml)
 
 NookSpace is a modern coworking and study-room reservation platform for students,
 freelancers and professionals in Algeria. This repository contains the Sprint 1 foundation,
