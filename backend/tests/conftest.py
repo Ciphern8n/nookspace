@@ -20,6 +20,9 @@ os.environ["ENVIRONMENT"] = "test"
 os.environ["JWT_SECRET"] = "test-secret-key-that-is-longer-than-32-characters"
 os.environ["CORS_ORIGINS"] = "http://localhost:5173,http://testserver"
 os.environ["FRONTEND_BASE_URL"] = "http://localhost:5173"
+# Tests never contact Resend. Flows that need delivery inject a fake sender.
+os.environ["RESEND_API_KEY"] = ""
+os.environ["EMAIL_FROM"] = ""
 
 TRUNCATE_TABLES = (
     "room_equipment, reservations, room_closures, holidays, equipment, "

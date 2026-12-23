@@ -25,6 +25,14 @@ services:
         sync: false
       - key: FRONTEND_BASE_URL
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: UNIVERSITY_VERIFICATION_TOKEN_TTL_MINUTES
+        value: "30"
+      - key: UNIVERSITY_VERIFICATION_COOLDOWN_SECONDS
+        value: "60"
       - key: MANAGER_EMAIL
         sync: false
       - key: MANAGER_PASSWORD

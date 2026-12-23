@@ -28,7 +28,9 @@ class Settings(BaseSettings):
     frontend_base_url: str = "http://localhost:5173"
 
     resend_api_key: str = ""
-    email_from: str = "NookSpace <onboarding@resend.dev>"
+    email_from: str = ""
+    university_verification_token_ttl_minutes: int = 30
+    university_verification_cooldown_seconds: int = 60
 
     manager_email: str = ""
     manager_password: str = ""
@@ -50,6 +52,20 @@ class Settings(BaseSettings):
     def validate_token_expiry(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("ACCESS_TOKEN_EXPIRE_MINUTES must be positive")
+        return value
+
+    @field_validator("university_verification_token_ttl_minutes")
+    @classmethod
+    def validate_verification_ttl(cls, value: int) -> int:
+        if not 5 <= value <= 1440:
+            raise ValueError("UNIVERSITY_VERIFICATION_TOKEN_TTL_MINUTES must be between 5 and 1440")
+        return value
+
+    @field_validator("university_verification_cooldown_seconds")
+    @classmethod
+    def validate_verification_cooldown(cls, value: int) -> int:
+        if not 1 <= value <= 3600:
+            raise ValueError("UNIVERSITY_VERIFICATION_COOLDOWN_SECONDS must be between 1 and 3600")
         return value
 
     @property

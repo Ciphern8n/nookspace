@@ -9,6 +9,12 @@ foundation: a FastAPI + PostgreSQL backend and a React + TypeScript + Tailwind f
 - **Authentication & accounts** — email + password registration and login, Argon2id password
   hashing, JWT bearer tokens, logout that revokes existing tokens, profile updates, and a
   `CUSTOMER` / `MANAGER` role model.
+- **University email verification** — random single-use tokens stored only as SHA-256 hashes,
+  30-minute expiry, per-account resend cooldown, Resend delivery configured strictly through
+  environment variables, account/email ownership checks, duplicate-email protection with a
+  partial unique index, and a profile page status/resend/confirm flow. Changing the university
+  email resets verification and clears pending links. See
+  [`docs/UNIVERSITY_EMAIL_VERIFICATION.md`](docs/UNIVERSITY_EMAIL_VERIFICATION.md).
 - **Room catalogue & availability search** — public list/detail endpoints, filters for minimum
   capacity, equipment, location and search term, and an availability endpoint that excludes
   booked rooms, room closures, weekend-closed rooms and rooms closed on public holidays.
@@ -30,9 +36,9 @@ foundation: a FastAPI + PostgreSQL backend and a React + TypeScript + Tailwind f
   reservations page with accessible cancel dialog, profile page, and a manager operations overview.
   Loading skeletons, error states, empty states, toasts, responsive layouts, reduced-motion support
   and keyboard/focus handling are implemented throughout.
-- **Quality** — 31 backend unit/integration tests (including two real concurrency race tests),
-  Ruff + Black checks, TypeScript type-check, ESLint, and a Vite production build, all wired into
-  GitHub Actions (`NS-16`).
+- **Quality** — 69 backend unit/integration tests (including two real concurrency race tests and
+  the university-verification lifecycle), Ruff + Black checks, TypeScript type-check, ESLint, and
+  a Vite production build, all wired into GitHub Actions (`NS-16`).
 - **Documentation** — OpenAPI/Swagger at `/docs`, this README, and the baseline UML diagram set in
   [`docs/UML_BASELINE.md`](docs/UML_BASELINE.md) (`NS-17`).
 
@@ -46,11 +52,11 @@ foundation: a FastAPI + PostgreSQL backend and a React + TypeScript + Tailwind f
 │   │   ├── core/              # settings, security, dependencies, date helpers
 │   │   ├── db/                # declarative base, session factory
 │   │   ├── exceptions/        # domain errors and JSON error handlers
-│   │   ├── integrations/data/ # bundled Algerian public holiday dataset
-│   │   ├── models/            # SQLAlchemy models
-│   │   ├── repositories/      # reserved for query-object extraction in Sprint 2
-│   │   ├── schemas/           # Pydantic request/response schemas
-│   │   └── services/          # auth, pricing, availability, holiday, reservations, admin
+│   │   ├── integrations/       # Resend client + bundled Algerian holiday dataset
+│   │   ├── models/             # SQLAlchemy models
+│   │   ├── repositories/       # reserved for query-object extraction in Sprint 2
+│   │   ├── schemas/            # Pydantic request/response schemas
+│   │   └── services/           # auth, email, verification, pricing, availability, admin
 │   ├── migrations/            # Alembic environment and initial migration
 │   ├── scripts/seed.py        # dev demo data + production manager bootstrap
 │   ├── tests/                 # unit + integration tests
@@ -151,7 +157,9 @@ credentials in local development builds only.
 | `CORS_ORIGINS` | production | Comma-separated browser origins allowed to call the API |
 | `FRONTEND_BASE_URL` | production | Public frontend origin (used for links/emails) |
 | `MANAGER_EMAIL`, `MANAGER_PASSWORD`, `MANAGER_FULL_NAME` | production bootstrap | Initial manager account created once by `scripts.seed`; demo emails and passwords (case-insensitively) are rejected, and inactive existing managers are not reactivated |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Sprint 2 | University email verification delivery |
+| `RESEND_API_KEY`, `EMAIL_FROM` | for verification | Resend API key and verified sender identity; both must be set or verification requests fail closed with `503` |
+| `UNIVERSITY_VERIFICATION_TOKEN_TTL_MINUTES` | no | Verification token lifetime in minutes, default `30` (5–1440) |
+| `UNIVERSITY_VERIFICATION_COOLDOWN_SECONDS` | no | Per-account resend cooldown in seconds, default `60` (1–3600); repeated requests return `429` with `Retry-After` |
 | `HOLIDAY_PROVIDER_URL`, `HOLIDAY_PROVIDER_TIMEOUT_SECONDS`, `HOLIDAY_CACHE_TTL_SECONDS` | no | Nager.Date holiday provider settings |
 
 ### Frontend (`frontend/.env`)
@@ -177,6 +185,8 @@ envelope:
 | POST | `/api/auth/login` | public | Obtain a bearer token |
 | POST | `/api/auth/logout` | customer | Revoke all tokens for the account |
 | GET | `/api/auth/me` | customer/manager | Current account |
+| POST | `/api/auth/request-university-verification` | customer/manager | Send/resend a single-use university email link through Resend (202; 429 with `Retry-After`; 503 when delivery is unavailable) |
+| POST | `/api/auth/verify-university-email` | customer/manager | Confirm the signed-in account's university email with `{ "token": "…" }` and return the updated user |
 | GET / PATCH | `/api/users/me` | customer/manager | Read/update profile (name, email, university email) |
 | GET | `/api/rooms` | public | List active rooms; managers may pass `include_inactive=true` |
 | GET | `/api/rooms/equipment` | public | Distinct equipment names |
@@ -198,6 +208,17 @@ envelope:
   with `Decimal`. Money is rounded half-up to two decimal places.
 - **Discounts** — 30% for bookings entirely inside 08:00–11:00 and 30% for verified university
   emails. When both apply the discount is still 30%; the `discount_reasons` list reports both.
+  Eligibility comes only from the backend `university_email_verified` flag; the browser cannot
+  set it.
+- **University email verification** — links contain a 256-bit random token whose SHA-256 hash is
+  the only value stored. Tokens expire (default 30 minutes), are single-use, and are bound to both
+  the account and its currently saved university email. Resending supersedes older links, a
+  60-second per-account cooldown returns `429` with `Retry-After`, and missing/invalid Resend
+  configuration returns `503` rather than a false success. Changing or removing the university
+  email resets verification and clears pending tokens. A partial unique index plus service checks
+  prevent two accounts from verifying the same address. See
+  [`docs/UNIVERSITY_EMAIL_VERIFICATION.md`](docs/UNIVERSITY_EMAIL_VERIFICATION.md) for the full
+  endpoint and error-code reference.
 - **Reservation window** — `end_time > start_time`, whole-minute times, single day, and the start
   must be in the future in the `Africa/Algiers` timezone.
 - **Calendar rules** — a room can be configured as closed on weekends (Friday and Saturday in
@@ -232,12 +253,16 @@ cd backend
 .venv/bin/pytest -q
 ```
 
-- **31 tests pass** locally against PostgreSQL 16. Tests cover pricing and discounts, weekend and
+- **69 tests pass** locally against PostgreSQL 16. Tests cover pricing and discounts, weekend and
   holiday rules, auth register/login/logout/token revocation, Argon2id storage, profile updates,
   room CRUD and RBAC, filters, inactive-room visibility, availability, booking creation,
   overlap and adjacency, quota, ownership privacy, cancellation, completion transition, closures,
-  holidays, admin stats/lists and two thread-level concurrency races (same room double-book race
-  and two-room quota race).
+  holidays, admin stats/lists, two thread-level concurrency races (same room double-book race
+  and two-room quota race), and university email verification: valid confirmation, token hashing,
+  invalid/expired/reused tokens, email-change invalidation, duplicate ownership, wrong-account
+  attempts, rate limiting/resend supersession, delivery failure without false success, and
+  before/after backend discount eligibility. Tests inject a fake sender and leave Resend
+  credentials blank, so the suite never sends real email.
 - Integration tests need a PostgreSQL database with the `btree_gist` extension available. By
   default they target `postgresql+psycopg://postgres@127.0.0.1:5432/nookspace_test`.
   Override with `TEST_DATABASE_URL`. The test session **drops and recreates the `public` schema**
@@ -335,10 +360,15 @@ report-only CSP starter policy).
 **Sprint 1 deliverables are complete**: NS-01, NS-02, NS-03 (migrated and seeded), NS-05 through
 NS-12, NS-13, NS-14, NS-15, NS-16 and NS-17.
 
-**Planned for Sprint 2** (foundations already exist in the data model/API):
+**University email verification is complete**: hashed single-use tokens with expiry and cooldown,
+Resend delivery from environment configuration, request/confirm endpoints, duplicate and
+ownership protection, profile status/resend/confirm UI, migration
+`9c2d6f4a1b8e_verified_university_email_uniqueness`, tests, and
+[`docs/UNIVERSITY_EMAIL_VERIFICATION.md`](docs/UNIVERSITY_EMAIL_VERIFICATION.md). Delivery requires
+`RESEND_API_KEY`, `EMAIL_FROM`, and a public `FRONTEND_BASE_URL` on the API service.
 
-- University email verification: token issuance, Resend delivery and `/api/auth/verify-university-email`
-  confirmation endpoint plus profile verification UI.
+**Still planned for Sprint 2** (foundations already exist in the data model/API):
+
 - Manager operations UI: Holiday list/archive and closure create/delete screens, plus dashboard
   charts for reservation totals, utilization and cancellation rates.
 - Manager CRUD for rooms/holidays/closures/users and reservation management actions beyond the
@@ -352,6 +382,12 @@ NS-12, NS-13, NS-14, NS-15, NS-16 and NS-17.
   timing for unknown email addresses.
 - JWTs carry the account role and a `token_version`. Logout increments `token_version`, which
   immediately invalidates previously issued tokens.
+- University verification tokens are random, single-use, expire by default after 30 minutes, and
+  are stored only as SHA-256 hashes. Confirmation requires the owning account's bearer token and
+  matches both the account ID and current university email; resends, email changes, and successful
+  confirmation invalidate older tokens. Requests are rate-limited per account. Resend credentials
+  and the sender address come only from environment variables, and delivery failure returns `503`
+  without creating a reusable token or claiming success.
 - The frontend stores the bearer token and user summary in `localStorage` and sends it via the
   `Authorization` header; every React route that renders private data is wrapped in `RequireAuth`
   and every backend endpoint re-checks ownership/RBAC independently of the UI.

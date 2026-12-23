@@ -18,6 +18,12 @@ export interface TokenResponse {
   user: User;
 }
 
+export interface UniversityVerificationRequestResponse {
+  message: string;
+  resend_after_seconds: number;
+  expires_in_minutes: number;
+}
+
 export interface Room {
   id: number;
   name: string;

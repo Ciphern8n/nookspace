@@ -65,3 +65,23 @@ class TokenResponse(BaseModel):
     token_type: Literal["bearer"] = "bearer"
     expires_in: int
     user: UserRead
+
+
+class UniversityVerificationRequestRead(BaseModel):
+    message: str
+    resend_after_seconds: int
+    expires_in_minutes: int
+
+
+class UniversityVerificationConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1, max_length=512)
+
+    @field_validator("token")
+    @classmethod
+    def clean_token(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Enter the verification token from your email")
+        return cleaned

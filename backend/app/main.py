@@ -9,7 +9,10 @@ from app.exceptions.handlers import register_exception_handlers
 
 OPENAPI_TAGS = [
     {"name": "Health", "description": "Service and database health."},
-    {"name": "Authentication", "description": "Customer registration, login, and logout."},
+    {
+        "name": "Authentication",
+        "description": ("Customer registration, login, logout, and university email verification."),
+    },
     {"name": "Users", "description": "Profile management."},
     {"name": "Rooms", "description": "Workspace catalogue and availability search."},
     {"name": "Reservations", "description": "Quotes, booking, and cancellation."},
