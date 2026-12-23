@@ -1,9 +1,27 @@
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="NookSpace" width="64" height="64" />
+</p>
+
 # NookSpace
 
+[![CI](https://github.com/moriaty-ctrls-projects/v0-nookspace-project-master-prompt-bLSjorCbfKU/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/moriaty-ctrls-projects/v0-nookspace-project-master-prompt-bLSjorCbfKU/actions/workflows/ci.yml)
+
 NookSpace is a modern coworking and study-room reservation platform for students,
-freelancers and professionals in Algeria. This repository contains the Sprint 1 foundation and
-the manager operations workspace: a FastAPI + PostgreSQL backend and a React + TypeScript +
-Tailwind frontend.
+freelancers and professionals in Algeria. This repository contains the Sprint 1 foundation,
+university email verification and the manager operations workspace: a FastAPI + PostgreSQL
+backend and a React + TypeScript + Tailwind frontend.
+
+## Screenshots
+
+![Landing page](docs/screenshots/landing.png)
+
+| Room discovery | Room detail with live quote |
+| --- | --- |
+| ![Room discovery](docs/screenshots/rooms.png) | ![Room detail and booking widget](docs/screenshots/room-detail.png) |
+
+| Manager operations overview | Reservation management |
+| --- | --- |
+| ![Manager operations overview](docs/screenshots/manager-dashboard.png) | ![Reservation management](docs/screenshots/manager-reservations.png) |
 
 ## What is included
 
@@ -48,8 +66,9 @@ Tailwind frontend.
   Testing Library tests, Ruff + Black checks, TypeScript type-check, ESLint, and a Vite production
   build, all wired into GitHub Actions (`NS-16`).
 - **Documentation** — OpenAPI/Swagger at `/docs`, this README, the manager workspace reference in
-  [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md), and the baseline UML diagram set in
-  [`docs/UML_BASELINE.md`](docs/UML_BASELINE.md) (`NS-17`).
+  [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md), the baseline UML set in
+  [`docs/UML_BASELINE.md`](docs/UML_BASELINE.md) (`NS-17`) and the final UML set, ADRs, deployment
+  guide, sprint reports and audit preparation in `docs/` (see [Documentation](#documentation)).
 
 ## Repository structure
 
@@ -70,6 +89,8 @@ Tailwind frontend.
 │   ├── scripts/seed.py        # dev demo data + production manager bootstrap
 │   ├── tests/                 # unit + integration tests
 │   ├── alembic.ini
+│   ├── Dockerfile             # container alternative for the API (runs migrations on start)
+│   ├── .dockerignore
 │   ├── pyproject.toml
 │   ├── requirements.txt       # pinned dependencies
 │   └── .env.example
@@ -87,12 +108,34 @@ Tailwind frontend.
 │   ├── index.html
 │   ├── vercel.json            # SPA rewrites + security headers
 │   └── .env.example
-├── docs/MANAGER_WORKSPACE.md   # Manager API + dashboard metric definitions
-├── docs/UML_BASELINE.md
+├── docs/
+│   ├── MANAGER_WORKSPACE.md          # Manager API + dashboard metric definitions
+│   ├── UNIVERSITY_EMAIL_VERIFICATION.md
+│   ├── UML_BASELINE.md               # Sprint 1 baseline diagrams
+│   ├── uml/                          # Final use-case, class, sequence, state, activity, deployment
+│   ├── ADR.md                        # Architecture decision records
+│   ├── DEPLOYMENT.md                 # Production setup and verification checklist
+│   ├── SPRINT_1.md · SPRINT_2.md     # Sprint reports
+│   ├── CODE_AUDIT_PREPARATION.md     # Audit evidence map, questions, demo script
+│   ├── assets/logo.svg
+│   └── screenshots/                  # UI screenshots used above
 ├── .github/workflows/ci.yml
 ├── docker-compose.yml         # local PostgreSQL 16
 └── render.yaml                # Render blueprint for the FastAPI service
 ```
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [`docs/uml/`](docs/uml/) | Final UML set: [use case](docs/uml/use-case.md), [class](docs/uml/class-diagram.md), [sequence](docs/uml/sequence-diagram.md), [state machine](docs/uml/state-machine.md), [activity](docs/uml/activity-diagram.md), [deployment](docs/uml/deployment-diagram.md) |
+| [`docs/ADR.md`](docs/ADR.md) | Architecture decisions: stack, concurrency, authentication, pricing, holidays, verification, deployment |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Environment variables, Neon/Render/Vercel steps, migrations, post-deploy verification |
+| [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md) | Manager API contract and dashboard metric definitions |
+| [`docs/UNIVERSITY_EMAIL_VERIFICATION.md`](docs/UNIVERSITY_EMAIL_VERIFICATION.md) | Verification endpoints, token rules and error codes |
+| [`docs/UML_BASELINE.md`](docs/UML_BASELINE.md) | Sprint 1 baseline diagrams kept for traceability |
+| [`docs/SPRINT_1.md`](docs/SPRINT_1.md) · [`docs/SPRINT_2.md`](docs/SPRINT_2.md) | Sprint objectives, evidence, verification results, limitations and retrospectives |
+| [`docs/CODE_AUDIT_PREPARATION.md`](docs/CODE_AUDIT_PREPARATION.md) | Audit evidence map, security controls, likely questions and demo script |
 
 ## Local development
 
@@ -342,6 +385,10 @@ npm run build
 
 ## Deployment
 
+The full step-by-step guide, environment-variable table, rollback notes and the post-deploy
+verification checklist live in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). The summary below
+covers the three managed pieces. The live deployment has not been verified end to end yet.
+
 ### Database — Neon
 
 1. Provision a Neon PostgreSQL database (the v0 Neon integration already provides `DATABASE_URL`
@@ -420,7 +467,17 @@ account management is still read-only, holidays can be archived but not deleted 
 immutable, closures are single-day only, reservations cannot be rescheduled, and there is no audit
 log — recent activity is derived from timestamps.
 
-**Still planned for Sprint 2**:
+**Release preparation is complete** (Sprint 2 close-out): the final UML set in
+[`docs/uml/`](docs/uml/) (use case, class, sequence, state machine, activity, deployment), ADRs
+in [`docs/ADR.md`](docs/ADR.md), the production guide in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md),
+sprint reports in [`docs/SPRINT_1.md`](docs/SPRINT_1.md) and [`docs/SPRINT_2.md`](docs/SPRINT_2.md),
+the audit brief in [`docs/CODE_AUDIT_PREPARATION.md`](docs/CODE_AUDIT_PREPARATION.md), UI
+screenshots in [`docs/screenshots/`](docs/screenshots/) and a `backend/Dockerfile` for container
+hosts. **Remaining release items are external to the repository:** verifying the live
+Vercel/Render deployment against the post-deploy checklist, exporting the team kanban board, and
+recording individual contributions in the sprint reports.
+
+**Not yet implemented (future backlog):**
 
 - Account management actions for managers (roles, disabling accounts, password resets) and
   reservation rescheduling/editing.
