@@ -33,7 +33,8 @@ NookSpace error envelope: `{ "error": { "code", "message", "fields": [] } }`.
 | POST | `/api/admin/closures` | Schedule a closure (`room_id`, `date`, optional `reason`) |
 | PATCH | `/api/admin/closures/{id}` | Change a closure's date and/or reason (`reason: null` clears it) |
 | DELETE | `/api/admin/closures/{id}` | Remove a closure |
-| GET | `/api/admin/users` | Existing account list (unchanged) |
+| GET | `/api/admin/users` | Paginated account list with reservation counts and `search` |
+| PATCH | `/api/admin/users/{id}` | Change an account's `role` (`CUSTOMER`/`MANAGER`) and/or `is_active` |
 | GET/POST | `/api/rooms` | Existing room list (managers may pass `include_inactive=true`) and create |
 | PATCH | `/api/rooms/{id}` | Existing room update, including `is_active` deactivation/reactivation |
 | DELETE | `/api/rooms/{id}` | Existing safe delete; now returns `X-Room-Delete-Result: deleted \| deactivated` |
@@ -119,6 +120,19 @@ Room management reuses the existing `/api/rooms` endpoints:
   permanently; rooms with history are deactivated. The manager UI reads
   `X-Room-Delete-Result` to report which happened.
 
+### Account management
+
+- `PATCH /api/admin/users/{id}` accepts `role` and/or `is_active` (extra fields such as `email` or
+  passwords are rejected with `422 VALIDATION_ERROR`; an empty body returns `422 EMPTY_UPDATE`).
+- Promoting or demoting an account, or disabling it, increments `token_version` so every existing
+  session is revoked immediately. Disabled accounts receive `403 ACCOUNT_DISABLED` on login;
+  re-enabling lets them sign in again with fresh tokens.
+- Managers cannot change the role of or deactivate their own account (`409 SELF_ACCOUNT_ACTION`),
+  and the last active manager cannot be demoted or disabled (`409 LAST_MANAGER`, guarded by row
+  locks). Unknown accounts return `404 USER_NOT_FOUND`.
+- Password resets are not exposed to managers; passwords are never readable or settable through
+  this endpoint.
+
 ## Frontend routes and states
 
 | Route | Page | Actions |
@@ -128,6 +142,7 @@ Room management reuses the existing `/api/rooms` endpoints:
 | `/admin/rooms` | Rooms | Search/status filter, create/edit modal, activate/deactivate, safe delete with confirmation |
 | `/admin/holidays` | Holidays | Year/status filters, create modal, edit modal, archive/restore |
 | `/admin/closures` | Closures | Timeframe/room filters, schedule modal, edit modal, remove with confirmation |
+| `/admin/users` | Accounts | Search + pagination, role changes, disable with confirmation, re-enable; own account controls locked |
 
 Each page implements loading skeletons, empty states (no data vs. no filter matches), inline API
 error messages, retry actions, and success toasts. Charts are token-styled SVG/CSS bars with
@@ -142,16 +157,22 @@ reservation exclusion constraint. No columns or tables were added.
 
 ## Tests
 
-Backend (85 tests total):
+Backend (94 tests total):
 
 - `tests/integration/test_manager_operations.py` — RBAC, holiday CRUD/validation/effect on booking,
   closure CRUD/validation/reservation protection, reservation search/detail/cancel rules and quota
   release, room delete header, dashboard metrics/utilization/activity.
+- `tests/integration/test_account_management.py` — manager-only access, role changes with session
+  revocation, disable/re-enable with login blocking, self-account guard, validation and
+  last-active-manager protection.
+- `tests/integration/test_public_calendar.py` — public active-holiday listing (`year` and next
+  12 months), public room closures for active/manager views, past-closure exclusion and date
+  filters.
 - `tests/unit/test_manager_rules.py` — operating-hour clipping, rate rounding, Algiers date
   conversion, cancel eligibility, schema trimming/validation.
 - `tests/integration/test_admin.py` — updated dashboard assertions for the extended payload.
 
-Frontend (Vitest + Testing Library, 25 tests):
+Frontend (Vitest + Testing Library, 32 tests):
 
 - `src/__tests__/manager-routes.test.tsx` — anonymous redirect, customer 403, manager navigation.
 - `src/pages/__tests__/admin-dashboard.test.tsx` — stats, charts, upcoming/activity, empty, loading,
@@ -163,6 +184,10 @@ Frontend (Vitest + Testing Library, 25 tests):
 - `src/pages/__tests__/admin-holidays.test.tsx` — filters, create, edit, archive, empty/loading/error.
 - `src/pages/__tests__/admin-closures.test.tsx` — upcoming/past filter, conflict badge, create,
   edit, delete confirmation, loading/empty/error.
+- `src/pages/__tests__/admin-users.test.tsx` — account listing, own-account lock, role change,
+  disable confirmation, re-enable and search.
+- `src/components/rooms/__tests__/RoomClosureCalendar.test.tsx` — customer closure/holiday list,
+  holiday-closed room toggle, loading and error states.
 
 Commands:
 
@@ -173,8 +198,8 @@ cd frontend && npm test && npm run lint && npx tsc --noEmit && npm run build
 
 ## Remaining limitations
 
-- Account management remains read-only (list/search); no manager UI to edit roles, disable accounts
-  or reset passwords.
+- Account management supports role changes and disable/re-enable, but managers cannot trigger
+  password resets.
 - Holidays cannot be deleted, only archived, so historical records stay intact. Holiday dates are
   immutable; a wrong date requires archiving and creating a new entry.
 - Closures are single-day only; there is no multi-day range, recurring closure or bulk editor.

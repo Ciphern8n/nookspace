@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import admin, auth, health, reservations, rooms, users
+from app.api.routes import admin, auth, health, holidays, reservations, rooms, users
 from app.core.config import settings
 from app.exceptions.handlers import register_exception_handlers
 
@@ -15,6 +15,7 @@ OPENAPI_TAGS = [
     },
     {"name": "Users", "description": "Profile management."},
     {"name": "Rooms", "description": "Workspace catalogue and availability search."},
+    {"name": "Holidays", "description": "Public holiday calendar for customers."},
     {"name": "Reservations", "description": "Quotes, booking, and cancellation."},
     {"name": "Administration", "description": "Manager-only management endpoints."},
 ]
@@ -73,5 +74,6 @@ app.include_router(health.router)
 app.include_router(auth.router, prefix="/api")
 app.include_router(users.router, prefix="/api")
 app.include_router(rooms.router, prefix="/api")
+app.include_router(holidays.router, prefix="/api")
 app.include_router(reservations.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")

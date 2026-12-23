@@ -7,7 +7,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.dates import ALGIERS_TZ, combine_local, local_naive_now
-from app.exceptions.domain import NotFoundError
+from app.exceptions.domain import ConflictError, NotFoundError, ValidationAppError
 from app.models.holiday import Holiday
 from app.models.reservation import Reservation, ReservationStatus
 from app.models.room import Room
@@ -21,6 +21,7 @@ from app.schemas.admin import (
     AdminReservationRead,
     AdminUserPage,
     AdminUserRead,
+    AdminUserUpdate,
     ReservationDayPoint,
     RoomUtilizationItem,
     UpcomingDayLoad,
@@ -510,3 +511,72 @@ def list_users(
         for user, count in db.execute(statement).all()
     ]
     return AdminUserPage(items=items, total=total, page=page, page_size=page_size)
+
+
+def _admin_user_read(db: Session, user: User) -> AdminUserRead:
+    reservation_count = _count(
+        db, select(func.count(Reservation.id)).where(Reservation.user_id == user.id)
+    )
+    return AdminUserRead(
+        id=user.id,
+        full_name=user.full_name,
+        email=user.email,
+        role=user.role,
+        university_email_verified=user.university_email_verified,
+        is_active=user.is_active,
+        created_at=user.created_at,
+        reservation_count=reservation_count,
+    )
+
+
+def update_user(
+    db: Session, manager: User, user_id: int, payload: AdminUserUpdate
+) -> AdminUserRead:
+    fields_set = payload.model_fields_set
+    role_given = "role" in fields_set and payload.role is not None
+    active_given = "is_active" in fields_set and payload.is_active is not None
+    if not role_given and not active_given:
+        raise ValidationAppError("Provide a role or account status to update.", code="EMPTY_UPDATE")
+
+    # Lock active managers first so concurrent role changes cannot remove the last one.
+    active_managers = list(
+        db.scalars(
+            select(User)
+            .where(User.role == UserRole.MANAGER.value, User.is_active.is_(True))
+            .with_for_update()
+        ).all()
+    )
+    target = db.scalar(select(User).where(User.id == user_id).with_for_update())
+    if target is None:
+        raise NotFoundError("Account not found.", code="USER_NOT_FOUND")
+
+    next_role = payload.role if role_given else target.role
+    next_active = payload.is_active if active_given else target.is_active
+    changes_role = next_role != target.role
+    deactivates = target.is_active and not next_active
+    if not changes_role and next_active == target.is_active:
+        return _admin_user_read(db, target)
+
+    if target.id == manager.id:
+        raise ConflictError(
+            "You cannot change the role or deactivate your own account.",
+            code="SELF_ACCOUNT_ACTION",
+        )
+
+    target_is_active_manager = target.role == UserRole.MANAGER.value and target.is_active
+    if target_is_active_manager and (deactivates or next_role != UserRole.MANAGER.value):
+        if len(active_managers) <= 1:
+            raise ConflictError(
+                "At least one active manager account must remain.",
+                code="LAST_MANAGER",
+            )
+
+    if changes_role:
+        target.role = next_role
+    if active_given and next_active != target.is_active:
+        target.is_active = next_active
+    if changes_role or deactivates:
+        target.token_version += 1
+    db.commit()
+    db.refresh(target)
+    return _admin_user_read(db, target)

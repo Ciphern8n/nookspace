@@ -68,6 +68,8 @@ jobs:
         run: npm ci
       - name: Run tests
         run: npm test
+      - name: Format check (prettier)
+        run: npx prettier --check .
       - name: Lint
         run: npm run lint
       - name: Type-check and build

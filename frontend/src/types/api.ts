@@ -127,10 +127,7 @@ export interface RoomUtilizationItem {
 }
 
 export type AdminActivityKind =
-  | "RESERVATION_CREATED"
-  | "RESERVATION_CANCELLED"
-  | "CLOSURE_CREATED"
-  | "HOLIDAY_CREATED";
+  "RESERVATION_CREATED" | "RESERVATION_CANCELLED" | "CLOSURE_CREATED" | "HOLIDAY_CREATED";
 
 export interface AdminActivityItem {
   id: string;
@@ -208,6 +205,12 @@ export interface Holiday {
   updated_at: string;
 }
 
+export interface PublicHoliday {
+  date: string;
+  name: string;
+  country: string;
+}
+
 export interface HolidayCreatePayload {
   date: string;
   name: string;
@@ -229,6 +232,14 @@ export interface RoomClosure {
   confirmed_reservations: number;
 }
 
+export interface PublicRoomClosure {
+  id: number;
+  room_id: number;
+  date: string;
+  reason: string | null;
+  created_at: string;
+}
+
 export interface RoomClosureCreatePayload {
   room_id: number;
   date: string;
@@ -246,6 +257,11 @@ export interface AdminUser extends AdminCustomer {
   is_active: boolean;
   created_at: string;
   reservation_count: number;
+}
+
+export interface AdminUserUpdatePayload {
+  role?: Role;
+  is_active?: boolean;
 }
 
 export interface Paged<T> {

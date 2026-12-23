@@ -52,19 +52,24 @@ backend and a React + TypeScript + Tailwind frontend.
   database level. Row-level locks (`SELECT … FOR UPDATE`) serialise quota and room-overlap checks.
 - **Manager operations workspace** — manager-only pages for operations overview (upcoming
   reservations, recent activity, occupancy, charts), reservation search/detail/cancel, room
-  create/edit/deactivate/safe-delete, Algerian holiday list/create/edit/archive, and single-day
-  room closures. Backend endpoints under `/api/admin/*` enforce `MANAGER` role, validate input,
-  protect confirmed reservations from closure conflicts, and reuse the existing cancellation and
-  room services. Full contract in [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md).
+  create/edit/deactivate/safe-delete, Algerian holiday list/create/edit/archive, single-day
+  room closures, and account management (role changes, disable/re-enable with session revocation
+  and self/last-manager guards). Backend endpoints under `/api/admin/*` enforce `MANAGER` role,
+  validate input, protect confirmed reservations from closure conflicts, and reuse the existing
+  cancellation and room services. Full contract in [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md).
+- **Customer closure calendar** — room detail pages list the space's upcoming single-day closures
+  and, when the room observes public holidays, its upcoming public holidays, backed by the public
+  read-only endpoints `GET /api/rooms/{id}/closures` and `GET /api/holidays`.
 - **Frontend experience** — public landing page, room discovery with live availability filters,
   room detail page, booking widget with live quote, login/register, customer dashboard, full
   reservations page with accessible cancel dialog, profile page, and the manager workspace.
   Loading skeletons, error states, empty states, toasts, responsive layouts, reduced-motion support
   and keyboard/focus handling are implemented throughout.
-- **Quality** — 85 backend unit/integration tests (including two real concurrency race tests, the
-  university-verification lifecycle, and manager operations coverage), 25 frontend Vitest +
-  Testing Library tests, Ruff + Black checks, TypeScript type-check, ESLint, and a Vite production
-  build, all wired into GitHub Actions (`NS-16`).
+- **Quality** — 94 backend unit/integration tests (including two real concurrency race tests, the
+  university-verification lifecycle, manager operations, public calendar and account-management
+  coverage), 32 frontend Vitest + Testing Library tests across 8 files, Ruff + Black + Prettier
+  checks, TypeScript type-check, ESLint, and a Vite production build, all wired into GitHub
+  Actions (`NS-16`).
 - **Documentation** — OpenAPI/Swagger at `/docs`, this README, the manager workspace reference in
   [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md), the baseline UML set in
   [`docs/UML_BASELINE.md`](docs/UML_BASELINE.md) (`NS-17`) and the final UML set, ADRs, deployment
@@ -76,7 +81,7 @@ backend and a React + TypeScript + Tailwind frontend.
 .
 ├── backend/
 │   ├── app/
-│   │   ├── api/routes/        # auth, users, rooms, reservations, admin (+ holidays/closures), health
+│   │   ├── api/routes/        # auth, users, rooms, holidays, reservations, admin, health
 │   │   ├── core/              # settings, security, dependencies, date helpers
 │   │   ├── db/                # declarative base, session factory
 │   │   ├── exceptions/        # domain errors and JSON error handlers
@@ -246,6 +251,8 @@ envelope:
 | GET | `/api/rooms/equipment` | public | Distinct equipment names |
 | GET | `/api/rooms/availability` | public | Availability search: `date`, `start_time`, `end_time`, `min_capacity`, `equipment`, `location`, `search` |
 | GET | `/api/rooms/{id}` | public | Room detail |
+| GET | `/api/rooms/{id}/closures` | public | Upcoming single-day closures for an active room (`date_from`, `date_to`); past closures are never returned |
+| GET | `/api/holidays` | public | Active Algerian public holidays; pass `year` for a calendar year or omit it for the next 12 months |
 | POST / PATCH / DELETE | `/api/rooms` & `/api/rooms/{id}` | manager | Room management; deletion deactivates rooms with history and sets `X-Room-Delete-Result: deleted \| deactivated` |
 | POST | `/api/reservations/quote` | public | Server-side price preview (student discount included when signed in) |
 | POST | `/api/reservations` | customer | Create a confirmed reservation (201) |
@@ -261,6 +268,7 @@ envelope:
 | GET / POST | `/api/admin/closures` | manager | List closures (`room_id`, `date_from`, `date_to`) or schedule one (`room_id`, `date`, `reason`) |
 | PATCH / DELETE | `/api/admin/closures/{id}` | manager | Edit a closure's date/reason or remove it |
 | GET | `/api/admin/users` | manager | Paginated account list with reservation counts and search |
+| PATCH | `/api/admin/users/{id}` | manager | Change an account's `role` and/or `is_active`; role changes and deactivation revoke sessions, and self-changes or removing the last active manager are rejected (`409`) |
 
 ### Business rules enforced on the server
 
@@ -283,7 +291,12 @@ envelope:
   must be in the future in the `Africa/Algiers` timezone.
 - **Calendar rules** — a room can be configured as closed on weekends (Friday and Saturday in
   Algeria) and/or on public holidays. Per-room closure dates take precedence and include an
-  optional reason.
+  optional reason. Customers can read upcoming closures per room and the active holiday calendar
+  through public endpoints; past closures are never exposed.
+- **Account management** — only managers can change roles or disable accounts, and only through
+  `PATCH /api/admin/users/{id}`. Role changes and deactivation bump `token_version` so existing
+  sessions stop working immediately. Managers cannot modify their own account, and the last
+  active manager cannot be demoted or disabled. Managers never see or set passwords.
 - **Quota** — a customer can hold at most two `CONFIRMED` reservations. Past confirmed
   reservations are transitioned to `COMPLETED` automatically before quota checks and list reads.
 - **Cancellation** — allowed until the session start time; repeat cancellation is rejected with
@@ -325,7 +338,7 @@ cd backend
 .venv/bin/pytest -q
 ```
 
-- **85 tests pass** locally against PostgreSQL 16. Tests cover pricing and discounts, weekend and
+- **94 tests pass** locally against PostgreSQL 16. Tests cover pricing and discounts, weekend and
   holiday rules, auth register/login/logout/token revocation, Argon2id storage, profile updates,
   room CRUD and RBAC, filters, inactive-room visibility, availability, booking creation,
   overlap and adjacency, quota, ownership privacy, cancellation, completion transition, closures,
@@ -336,9 +349,10 @@ cd backend
   before/after backend discount eligibility), and manager operations: holiday CRUD validation and
   booking-calendar effect, closure CRUD with reservation-conflict protection, reservation
   search/detail/cancel rules and quota release, room delete outcome header, dashboard
-  occupancy/utilization/activity, plus unit tests for operating-hour math, rates, cancel
-  eligibility and schema validation. Tests inject a fake sender and leave Resend credentials
-  blank, so the suite never sends real email.
+  occupancy/utilization/activity, account role/activation changes with session revocation,
+  self-change and last-manager guards, and public holiday/room-closure calendar endpoints, plus
+  unit tests for operating-hour math, rates, cancel eligibility and schema validation. Tests
+  inject a fake sender and leave Resend credentials blank, so the suite never sends real email.
 - Integration tests need a PostgreSQL database with the `btree_gist` extension available. By
   default they target `postgresql+psycopg://postgres@127.0.0.1:5432/nookspace_test`.
   Override with `TEST_DATABASE_URL`. The test session **drops and recreates the `public` schema**
@@ -363,14 +377,16 @@ npm run lint
 npm run build
 ```
 
-- **25 Vitest + Testing Library tests pass** across 6 files. They cover manager-only route guards
+- **32 Vitest + Testing Library tests pass** across 8 files. They cover manager-only route guards
   (anonymous redirect, customer 403, manager navigation), the operations dashboard (stats, charts,
   upcoming reservations, activity, empty/loading/error states and retry), reservation search and
   filters, detail inspection and eligible/ineligible cancellation, room listing, filtering,
   deactivate, safe-delete outcome and validated creation, holiday create/edit/archive/filter flows,
-  and closure timeframe filtering, conflict visibility, create/edit/delete confirmation flows.
-  Page tests mock the data hooks and request functions; the real hooks are exercised against the
-  running API during browser verification.
+  closure timeframe filtering, conflict visibility, create/edit/delete confirmation flows,
+  account role changes, disable confirmation/re-enable, self-account locking and search, and the
+  customer closure/holiday calendar on room detail pages. Page tests mock the data hooks and
+  request functions; the real hooks are exercised against the running API during browser
+  verification.
 - Type-check and production build pass. ESLint reports zero errors (two advisory Fast Refresh
   warnings for `Button.tsx` and `Toast.tsx`, which intentionally export helper hooks/styles).
 
@@ -380,8 +396,8 @@ npm run build
 
 1. **Backend** — PostgreSQL 16 service container, pip install, `ruff check`, `black --check`,
    `pytest --cov=app`.
-2. **Frontend** — Node 24, `npm ci`, `npm test`, `npm run lint`, `npm run build`
-   (`tsc --noEmit && vite build`).
+2. **Frontend** — Node 24, `npm ci`, `npm test`, `npx prettier --check .`, `npm run lint`,
+   `npm run build` (`tsc --noEmit && vite build`).
 
 ## Deployment
 
@@ -458,14 +474,20 @@ ownership protection, profile status/resend/confirm UI, migration
 `RESEND_API_KEY`, `EMAIL_FROM`, and a public `FRONTEND_BASE_URL` on the API service.
 
 **Manager operations workspace is complete**: manager-only routes for the operations overview,
-reservations, rooms, holidays, and closures; backend endpoints for holiday CRUD, closure CRUD,
-reservation search/detail/cancel, extended dashboard insights, and room-delete outcome feedback;
-backend unit/integration tests, frontend Vitest tests, OpenAPI descriptions, and
-[`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md). No database migration was required
-because the models already existed. **Remaining limitations** (also listed in the workspace doc):
-account management is still read-only, holidays can be archived but not deleted and their dates are
-immutable, closures are single-day only, reservations cannot be rescheduled, and there is no audit
-log — recent activity is derived from timestamps.
+reservations, rooms, holidays, closures, and accounts; backend endpoints for holiday CRUD, closure
+CRUD, reservation search/detail/cancel, extended dashboard insights, account role/activation
+changes, and room-delete outcome feedback; backend unit/integration tests, frontend Vitest tests,
+OpenAPI descriptions, and [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md). No database
+migration was required because the models already existed. **Remaining limitations** (also listed
+in the workspace doc): managers can change roles and disable/re-enable accounts but cannot trigger
+password resets, holidays can be archived but not deleted and their dates are immutable, closures
+are single-day only, reservations cannot be rescheduled, and there is no audit log — recent
+activity is derived from timestamps.
+
+**Customer closure calendar is complete**: the room detail page shows upcoming single-day closures
+and, for rooms that observe public holidays, the next active public holidays from
+`GET /api/rooms/{id}/closures` and `GET /api/holidays`, with tests on both the API and the
+component.
 
 **Release preparation is complete** (Sprint 2 close-out): the final UML set in
 [`docs/uml/`](docs/uml/) (use case, class, sequence, state machine, activity, deployment), ADRs
@@ -479,8 +501,7 @@ recording individual contributions in the sprint reports.
 
 **Not yet implemented (future backlog):**
 
-- Account management actions for managers (roles, disabling accounts, password resets) and
-  reservation rescheduling/editing.
+- Manager-triggered password resets and reservation rescheduling/editing.
 - Hardening: `HttpOnly` cookie session option alongside bearer tokens, production CSP enforcement,
   richer rate limiting on authentication endpoints, scheduled holiday-provider refresh, and
   Playwright end-to-end tests in CI.

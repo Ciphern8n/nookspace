@@ -8,6 +8,7 @@ import type {
   AdminDashboardStats,
   AdminReservation,
   AdminUser,
+  AdminUserUpdatePayload,
   Holiday,
   HolidayCreatePayload,
   HolidayUpdatePayload,
@@ -70,12 +71,16 @@ export function useAdminReservation(reservationId: number | null) {
   );
 }
 
-export function useAdminUsers(page = 1, pageSize = 6) {
+export function useAdminUsers(page = 1, pageSize = 6, search = "") {
   const token = useAuthStore((state) => state.token);
-  return useSWR<Paged<AdminUser>>(
-    token ? `/api/admin/users?page=${page}&page_size=${pageSize}` : null,
-    fetcher,
-  );
+  const query = buildQuery({
+    page,
+    page_size: pageSize,
+    search: search.trim() || undefined,
+  });
+  return useSWR<Paged<AdminUser>>(token ? `/api/admin/users?${query}` : null, fetcher, {
+    keepPreviousData: true,
+  });
 }
 
 export function useAdminHolidays(options: { year?: number; includeInactive?: boolean } = {}) {
@@ -164,6 +169,14 @@ export async function cancelAdminReservationRequest(
   const response = await api.patch<AdminReservation>(
     `/api/admin/reservations/${reservationId}/cancel`,
   );
+  return response.data;
+}
+
+export async function updateAdminUserRequest(
+  userId: number,
+  payload: AdminUserUpdatePayload,
+): Promise<AdminUser> {
+  const response = await api.patch<AdminUser>(`/api/admin/users/${userId}`, payload);
   return response.data;
 }
 

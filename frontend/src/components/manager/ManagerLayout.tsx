@@ -47,6 +47,12 @@ const SECTIONS: ManagerSection[] = [
     description:
       "Schedule single-day closures for maintenance or events without breaking confirmed bookings.",
   },
+  {
+    to: "/admin/users",
+    label: "Accounts",
+    title: "Account management",
+    description: "Promote or demote accounts and control who can sign in to NookSpace.",
+  },
 ];
 
 export function ManagerLayout() {

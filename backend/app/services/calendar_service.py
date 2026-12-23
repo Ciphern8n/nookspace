@@ -38,6 +38,8 @@ def list_holidays(
     *,
     year: int | None = None,
     include_inactive: bool = True,
+    date_from: date | None = None,
+    date_to: date | None = None,
 ) -> list[Holiday]:
     statement = select(Holiday).order_by(Holiday.date.asc(), Holiday.id.asc())
     if year is not None:
@@ -45,6 +47,10 @@ def list_holidays(
             Holiday.date >= date(year, 1, 1),
             Holiday.date <= date(year, 12, 31),
         )
+    if date_from is not None:
+        statement = statement.where(Holiday.date >= date_from)
+    if date_to is not None:
+        statement = statement.where(Holiday.date <= date_to)
     if not include_inactive:
         statement = statement.where(Holiday.is_active.is_(True))
     return list(db.scalars(statement).all())
@@ -195,6 +201,23 @@ def list_closures(
         _closure_response(closure, counts.get((closure.room_id, closure.date), 0))
         for closure in closures
     ]
+
+
+def list_room_closures(
+    db: Session,
+    room_id: int,
+    *,
+    date_from: date,
+    date_to: date | None = None,
+) -> list[RoomClosure]:
+    statement = (
+        select(RoomClosure)
+        .where(RoomClosure.room_id == room_id, RoomClosure.date >= date_from)
+        .order_by(RoomClosure.date.asc(), RoomClosure.id.asc())
+    )
+    if date_to is not None:
+        statement = statement.where(RoomClosure.date <= date_to)
+    return list(db.scalars(statement).all())
 
 
 def _get_closure_for_update(db: Session, closure_id: int) -> RoomClosure:

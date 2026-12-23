@@ -10,6 +10,7 @@ import { AdminDashboardPage } from "@/pages/AdminDashboardPage";
 import { AdminHolidaysPage } from "@/pages/AdminHolidaysPage";
 import { AdminReservationsPage } from "@/pages/AdminReservationsPage";
 import { AdminRoomsPage } from "@/pages/AdminRoomsPage";
+import { AdminUsersPage } from "@/pages/AdminUsersPage";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/LoginPage";
@@ -74,6 +75,7 @@ export default function App() {
               <Route path="rooms" element={<AdminRoomsPage />} />
               <Route path="holidays" element={<AdminHolidaysPage />} />
               <Route path="closures" element={<AdminClosuresPage />} />
+              <Route path="users" element={<AdminUsersPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>

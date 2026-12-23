@@ -115,8 +115,8 @@ deployment is still pending verification — the checklist in `DEPLOYMENT.md` is
 **What is not covered by automated tests?**
 The integration suite (which exercises PostgreSQL constraints) needs a local PostgreSQL 16
 service; it runs in CI. Browser flows were exercised with `agent-browser` for screenshots but
-there is no Playwright end-to-end suite in CI yet. Manager account mutations (roles, disabling
-accounts, password resets) are not implemented, only read-only account listing.
+there is no Playwright end-to-end suite in CI yet. Manager account mutations cover role changes
+and disabling/re-enabling accounts with session revocation; password resets are not implemented.
 
 ## 6. Suggested demo script (10–12 minutes)
 
@@ -148,7 +148,7 @@ accounts, password resets) are not implemented, only read-only account listing.
 
 - Live Vercel/Render deployment has not been verified end to end yet; the configuration and
   checklist are complete.
-- Manager account management is read-only (no role changes, disable/enable or password reset).
+- Manager account management supports role changes and disable/re-enable but not password resets.
 - Holidays can be archived but not deleted; holiday dates and room names are editable,
   closures are single-day only, and reservations cannot be rescheduled.
 - There is no audit log; “recent activity” is derived from existing timestamps.

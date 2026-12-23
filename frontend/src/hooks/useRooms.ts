@@ -2,7 +2,13 @@ import useSWR from "swr";
 
 import { fetcher } from "@/api/fetcher";
 import { useAuthStore } from "@/stores/authStore";
-import type { AvailabilityParams, AvailabilityRoom, Room } from "@/types/api";
+import type {
+  AvailabilityParams,
+  AvailabilityRoom,
+  PublicHoliday,
+  PublicRoomClosure,
+  Room,
+} from "@/types/api";
 
 type QueryValue = string | number | undefined | null;
 
@@ -21,6 +27,17 @@ export function useRooms() {
 
 export function useRoom(roomId: number | null) {
   return useSWR<Room>(roomId !== null ? `/api/rooms/${roomId}` : null, fetcher);
+}
+
+export function useRoomClosures(roomId: number | null) {
+  return useSWR<PublicRoomClosure[]>(
+    roomId !== null ? `/api/rooms/${roomId}/closures` : null,
+    fetcher,
+  );
+}
+
+export function useUpcomingHolidays(enabled = true) {
+  return useSWR<PublicHoliday[]>(enabled ? "/api/holidays" : null, fetcher);
 }
 
 export function useAvailability(params: AvailabilityParams | null) {

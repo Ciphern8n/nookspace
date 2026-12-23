@@ -11,6 +11,8 @@ from app.schemas.admin import (
     AdminReservationPage,
     AdminReservationRead,
     AdminUserPage,
+    AdminUserRead,
+    AdminUserUpdate,
 )
 from app.schemas.holiday import (
     AdminRoomClosureRead,
@@ -113,6 +115,23 @@ def list_users(
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> AdminUserPage:
     return admin_service.list_users(db, search=search, page=page, page_size=page_size)
+
+
+@router.patch(
+    "/users/{user_id}",
+    response_model=AdminUserRead,
+    summary="Change an account's role or active status (manager only)",
+    description=(
+        "Promotes or demotes an account and/or disables or re-enables sign-in. "
+        "Role changes and deactivation revoke the account's existing sessions. "
+        "Managers cannot modify their own account, and the last active manager "
+        "cannot be demoted or disabled."
+    ),
+)
+def update_user(
+    user_id: int, payload: AdminUserUpdate, db: DbSession, manager: ManagerUser
+) -> AdminUserRead:
+    return admin_service.update_user(db, manager, user_id, payload)
 
 
 @router.get(

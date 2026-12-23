@@ -28,6 +28,14 @@ class HolidayRead(BaseModel):
     updated_at: datetime
 
 
+class PublicHolidayRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    date: CalendarDate
+    name: str
+    country: str
+
+
 class HolidayCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

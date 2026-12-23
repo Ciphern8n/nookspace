@@ -114,3 +114,10 @@ class AdminUserPage(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class AdminUserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["CUSTOMER", "MANAGER"] | None = None
+    is_active: bool | None = None
