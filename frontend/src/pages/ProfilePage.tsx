@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { AlertCircle, CheckCircle2, GraduationCap, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 
 import { api, getApiError } from "@/api/client";
+import { UniversityEmailVerification } from "@/components/profile/UniversityEmailVerification";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/FormControls";
@@ -114,29 +115,11 @@ export function ProfilePage() {
             </div>
           </dl>
 
-          <div className="mt-6 rounded-2xl border border-primary-foreground/10 bg-primary-foreground/5 p-4">
-            <p className="flex items-center gap-2 text-sm font-semibold">
-              <GraduationCap className="size-4" aria-hidden="true" />
-              Student discount
-            </p>
-            <p className="mt-1.5 text-sm leading-6 text-primary-foreground/75">
-              {verified
-                ? "Verified — 30% off eligible bookings is active on your account."
-                : user.university_email
-                  ? "University email saved, verification pending. The 30% discount activates once it is verified."
-                  : "Add your university email to become eligible for 30% off eligible bookings."}
-            </p>
-            <div className="mt-3">
-              {verified ? (
-                <Badge tone="accent">
-                  <CheckCircle2 className="size-4" aria-hidden="true" />
-                  Verified
-                </Badge>
-              ) : (
-                <Badge tone="outline">Not verified</Badge>
-              )}
-            </div>
-          </div>
+          <UniversityEmailVerification
+            key={user.university_email ?? "no-university-email"}
+            user={user}
+            draftUniversityEmail={universityEmail}
+          />
         </aside>
 
         <form
@@ -209,7 +192,7 @@ export function ProfilePage() {
                 value={universityEmail}
                 onChange={(event) => setUniversityEmail(event.target.value)}
                 error={errors.universityEmail}
-                hint="Eligible for 30% off any booking while verified. Saving a different address resets verification."
+                hint="Eligible for 30% off any booking once verified. Saving a different address resets verification and cancels pending links."
               />
             </div>
           </div>

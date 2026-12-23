@@ -50,8 +50,9 @@ flowchart LR
 ```
 
 Sprint 1 implements all customer and guest use cases and the manager read-only overview.
-Manager write flows for holidays, closures, users and reservations are planned for Sprint 2,
-building on the existing models and admin API foundation.
+The manager operations workspace now implements manager flows for rooms, holidays, closures and
+reservation cancellation (see [`MANAGER_WORKSPACE.md`](MANAGER_WORKSPACE.md)); account/user
+management remains read-only and is planned for Sprint 2.
 
 ## 2. Class diagram (domain model)
 

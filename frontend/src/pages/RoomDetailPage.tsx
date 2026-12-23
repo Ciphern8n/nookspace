@@ -4,6 +4,7 @@ import { CalendarDays, CalendarOff, Check, Clock3, MapPin, Percent, Users } from
 
 import { getApiError } from "@/api/client";
 import { BookingWidget } from "@/components/booking/BookingWidget";
+import { RoomClosureCalendar } from "@/components/rooms/RoomClosureCalendar";
 import { Badge } from "@/components/ui/Badge";
 import { ErrorState, PageLoader } from "@/components/ui/States";
 import { useRoom } from "@/hooks/useRooms";
@@ -192,6 +193,8 @@ export function RoomDetailPage() {
               </DetailTile>
             </dl>
           </div>
+
+          <RoomClosureCalendar room={room} />
 
           <div className="rounded-3xl border border-border bg-surface p-5 sm:p-6">
             <h2 className="font-display text-xl font-bold text-foreground">Booking rules</h2>

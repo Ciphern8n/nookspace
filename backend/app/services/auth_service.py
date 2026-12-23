@@ -99,6 +99,26 @@ def update_profile(db: Session, user: User, payload: UserUpdate) -> User:
             else None
         )
         if new_university_email != user.university_email:
+            if new_university_email is not None:
+                existing_university = db.scalar(
+                    select(User.id).where(
+                        func.lower(User.university_email) == new_university_email,
+                        User.id != user.id,
+                    )
+                )
+                if existing_university is not None:
+                    raise ConflictError(
+                        "This university email is already linked to another account.",
+                        code="UNIVERSITY_EMAIL_IN_USE",
+                        fields=[
+                            {
+                                "field": "university_email",
+                                "message": (
+                                    "This university email is already linked to another account."
+                                ),
+                            }
+                        ],
+                    )
             user.university_email = new_university_email
             user.university_email_verified = False
             user.email_tokens.clear()
@@ -107,6 +127,18 @@ def update_profile(db: Session, user: User, payload: UserUpdate) -> User:
         db.commit()
     except IntegrityError as exc:
         db.rollback()
+        constraint_name = getattr(getattr(exc.orig, "diag", None), "constraint_name", "") or ""
+        if "verified_university_email" in constraint_name:
+            raise ConflictError(
+                "This university email is already linked to another account.",
+                code="UNIVERSITY_EMAIL_IN_USE",
+                fields=[
+                    {
+                        "field": "university_email",
+                        "message": "This university email is already linked to another account.",
+                    }
+                ],
+            ) from exc
         raise ConflictError(
             "An account with this email already exists.",
             code="EMAIL_ALREADY_REGISTERED",

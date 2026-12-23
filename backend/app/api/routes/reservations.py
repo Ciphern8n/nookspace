@@ -3,7 +3,12 @@ from __future__ import annotations
 from fastapi import APIRouter, status
 
 from app.core.dependencies import CurrentUser, DbSession, OptionalUser
-from app.schemas.reservation import PriceBreakdown, ReservationCreate, ReservationRead
+from app.schemas.reservation import (
+    PriceBreakdown,
+    ReservationCreate,
+    ReservationRead,
+    ReservationReschedule,
+)
 from app.services import reservation_service
 from app.services.pricing_service import quote_to_breakdown
 
@@ -83,4 +88,24 @@ def cancel_reservation(
     reservation_id: int, current_user: CurrentUser, db: DbSession
 ) -> ReservationRead:
     reservation = reservation_service.cancel_reservation(db, current_user, reservation_id)
+    return ReservationRead.model_validate(reservation)
+
+
+@router.patch(
+    "/{reservation_id}/reschedule",
+    response_model=ReservationRead,
+    summary="Reschedule a reservation",
+    description=(
+        "Moves a future confirmed reservation to a new date and time window in the same "
+        "room. Server-side rules re-check the future slot, room opening calendar, overlap "
+        "protection, and recompute the price (including eligible discounts). Only the owner "
+        "or a manager can reschedule a reservation."
+    ),
+)
+def reschedule_reservation(
+    reservation_id: int, payload: ReservationReschedule, current_user: CurrentUser, db: DbSession
+) -> ReservationRead:
+    reservation = reservation_service.reschedule_reservation(
+        db, current_user, reservation_id, payload
+    )
     return ReservationRead.model_validate(reservation)

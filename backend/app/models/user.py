@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Integer, String, func, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Index, Integer, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -21,7 +21,17 @@ class UserRole(StrEnum):
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("role IN ('CUSTOMER', 'MANAGER')", name="role_valid"),)
+    __table_args__ = (
+        CheckConstraint("role IN ('CUSTOMER', 'MANAGER')", name="role_valid"),
+        Index(
+            "uq_users_verified_university_email_lower",
+            text("lower(university_email)"),
+            unique=True,
+            postgresql_where=text(
+                "university_email_verified = true AND university_email IS NOT NULL"
+            ),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     full_name: Mapped[str] = mapped_column(String(120), nullable=False)

@@ -41,6 +41,9 @@ export function clearStoredSession(): void {
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "",
   timeout: 60000,
+  // Lets the browser send the optional HttpOnly session cookie when the API
+  // enables AUTH_COOKIE_ENABLED; bearer tokens continue to work as before.
+  withCredentials: true,
   headers: { Accept: "application/json", "Content-Type": "application/json" },
 });
 
@@ -74,6 +77,18 @@ export interface NormalizedApiError {
   fields: ApiErrorField[];
   status: number | null;
   isNetworkError: boolean;
+  retryAfterSeconds: number | null;
+}
+
+function parseRetryAfter(headers: unknown): number | null {
+  if (!headers || typeof headers !== "object") return null;
+  const container = headers as {
+    get?: (name: string) => unknown;
+    "retry-after"?: unknown;
+  };
+  const raw = container.get?.("retry-after") ?? container["retry-after"];
+  const seconds = Number.parseInt(String(raw ?? ""), 10);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }
 
 export function getApiError(
@@ -87,6 +102,7 @@ export function getApiError(
       fields: [],
       status: null,
       isNetworkError: false,
+      retryAfterSeconds: null,
     };
   }
 
@@ -100,10 +116,12 @@ export function getApiError(
       fields: [],
       status: null,
       isNetworkError: true,
+      retryAfterSeconds: null,
     };
   }
 
   const status = error.response.status;
+  const retryAfterSeconds = parseRetryAfter(error.response.headers);
   const body = error.response.data as Partial<ApiErrorBody> | undefined;
   const payload = body?.error;
   if (payload && typeof payload.message === "string") {
@@ -113,6 +131,7 @@ export function getApiError(
       fields: Array.isArray(payload.fields) ? payload.fields : [],
       status,
       isNetworkError: false,
+      retryAfterSeconds,
     };
   }
   if (status === 503) {
@@ -122,6 +141,7 @@ export function getApiError(
       fields: [],
       status,
       isNetworkError: false,
+      retryAfterSeconds,
     };
   }
   if (status >= 500) {
@@ -131,6 +151,7 @@ export function getApiError(
       fields: [],
       status,
       isNetworkError: false,
+      retryAfterSeconds,
     };
   }
   return {
@@ -139,6 +160,7 @@ export function getApiError(
     fields: [],
     status,
     isNetworkError: false,
+    retryAfterSeconds,
   };
 }
 

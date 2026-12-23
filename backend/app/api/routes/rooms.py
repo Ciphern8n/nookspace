@@ -5,12 +5,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
 
+from app.core.dates import local_naive_now
 from app.core.dependencies import DbSession, ManagerUser, OptionalUser
 from app.exceptions.domain import ForbiddenError
 from app.models.user import UserRole
 from app.schemas.availability import AvailabilityRoom
+from app.schemas.holiday import RoomClosureRead
 from app.schemas.room import RoomCreate, RoomRead, RoomUpdate
-from app.services import availability_service, room_service
+from app.services import availability_service, calendar_service, room_service
 from app.services.pricing_service import quote_to_breakdown
 
 router = APIRouter(prefix="/rooms", tags=["Rooms"])
@@ -113,6 +115,30 @@ def get_room(room_id: int, db: DbSession, optional_user: OptionalUser) -> RoomRe
     return RoomRead.model_validate(room)
 
 
+@router.get(
+    "/{room_id}/closures",
+    response_model=list[RoomClosureRead],
+    summary="List upcoming closures for a room",
+    description=(
+        "Public closure calendar for an active room. Returns scheduled single-day "
+        "closures from today onward, including optional reasons. Past closures are "
+        "not exposed."
+    ),
+)
+def list_room_closures(
+    room_id: int,
+    db: DbSession,
+    optional_user: OptionalUser,
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+) -> list[RoomClosureRead]:
+    room = room_service.get_room(db, room_id, include_inactive=_is_manager(optional_user))
+    today = local_naive_now().date()
+    start = max(date_from, today) if date_from is not None else today
+    closures = calendar_service.list_room_closures(db, room.id, date_from=start, date_to=date_to)
+    return [RoomClosureRead.model_validate(closure) for closure in closures]
+
+
 @router.post(
     "",
     response_model=RoomRead,
@@ -144,5 +170,10 @@ def update_room(room_id: int, payload: RoomUpdate, db: DbSession, _: ManagerUser
     ),
 )
 def delete_room(room_id: int, db: DbSession, _: ManagerUser) -> Response:
-    room_service.delete_room(db, room_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    outcome = room_service.delete_room(db, room_id)
+    # The X-Room-Delete-Result header tells the manager UI whether the room was
+    # permanently deleted or kept as an inactive record for reservation history.
+    return Response(
+        status_code=status.HTTP_204_NO_CONTENT,
+        headers={"X-Room-Delete-Result": outcome},
+    )

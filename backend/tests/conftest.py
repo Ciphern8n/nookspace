@@ -20,10 +20,13 @@ os.environ["ENVIRONMENT"] = "test"
 os.environ["JWT_SECRET"] = "test-secret-key-that-is-longer-than-32-characters"
 os.environ["CORS_ORIGINS"] = "http://localhost:5173,http://testserver"
 os.environ["FRONTEND_BASE_URL"] = "http://localhost:5173"
+# Tests never contact Resend. Flows that need delivery inject a fake sender.
+os.environ["RESEND_API_KEY"] = ""
+os.environ["EMAIL_FROM"] = ""
 
 TRUNCATE_TABLES = (
     "room_equipment, reservations, room_closures, holidays, equipment, "
-    "rooms, university_email_tokens, users"
+    "rooms, university_email_tokens, password_reset_tokens, users"
 )
 
 
@@ -66,3 +69,12 @@ def client():
 
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
+
+
+@pytest.fixture(autouse=True)
+def reset_auth_rate_limiter():
+    from app.core.rate_limit import auth_rate_limiter
+
+    auth_rate_limiter.reset_all()
+    yield
+    auth_rate_limiter.reset_all()

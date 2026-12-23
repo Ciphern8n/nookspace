@@ -4,7 +4,10 @@
 !.env.example
 
 # Dependencies
-node_modules/
+node_modules
+frontend/playwright-report
+frontend/test-results
+/
 .venv/
 __pycache__/
 *.py[cod]
