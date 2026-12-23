@@ -90,9 +90,7 @@ export function makeAdminUser(overrides: Partial<AdminUser> = {}): AdminUser {
   };
 }
 
-export function makeDashboard(
-  overrides: Partial<AdminDashboardStats> = {},
-): AdminDashboardStats {
+export function makeDashboard(overrides: Partial<AdminDashboardStats> = {}): AdminDashboardStats {
   const today = todayISO();
   return {
     total_rooms: 3,
@@ -129,12 +127,15 @@ export function makeDashboard(
       },
     ],
     daily_reservations: Array.from({ length: 14 }, (_, index) => ({
-      date: index === 13 ? today : (() => {
-        const value = new Date();
-        value.setHours(12, 0, 0, 0);
-        value.setDate(value.getDate() - (13 - index));
-        return toISODate(value);
-      })(),
+      date:
+        index === 13
+          ? today
+          : (() => {
+              const value = new Date();
+              value.setHours(12, 0, 0, 0);
+              value.setDate(value.getDate() - (13 - index));
+              return toISODate(value);
+            })(),
       created: index === 13 ? 2 : 0,
       confirmed: index === 13 ? 2 : 0,
       completed: 0,

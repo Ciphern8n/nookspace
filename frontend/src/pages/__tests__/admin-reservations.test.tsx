@@ -5,13 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdminReservationsPage } from "@/pages/AdminReservationsPage";
 import { ToastProvider } from "@/components/ui/Toast";
-import {
-  makeReservation,
-  makeRoom,
-  swrData,
-  swrError,
-  swrLoading,
-} from "@/test/fixtures";
+import { makeReservation, makeRoom, swrData, swrError, swrLoading } from "@/test/fixtures";
 
 const mocks = vi.hoisted(() => ({
   useAdminReservations: vi.fn(),

@@ -1,13 +1,5 @@
 import { useState } from "react";
-import {
-  Building2,
-  Pencil,
-  Plus,
-  Power,
-  RefreshCw,
-  SearchX,
-  Trash2,
-} from "lucide-react";
+import { Building2, Pencil, Plus, Power, RefreshCw, SearchX, Trash2 } from "lucide-react";
 
 import { getApiError } from "@/api/client";
 import { RoomFormModal } from "@/components/manager/RoomFormModal";
@@ -46,9 +38,7 @@ export function AdminRoomsPage() {
     if (statusFilter === "active" && !room.is_active) return false;
     if (statusFilter === "inactive" && room.is_active) return false;
     if (!term) return true;
-    return (
-      room.name.toLowerCase().includes(term) || room.location.toLowerCase().includes(term)
-    );
+    return room.name.toLowerCase().includes(term) || room.location.toLowerCase().includes(term);
   });
   const hasFilters = Boolean(term || statusFilter !== "all");
 

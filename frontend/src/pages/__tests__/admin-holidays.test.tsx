@@ -69,9 +69,7 @@ describe("AdminHolidaysPage", () => {
     const dialog = screen.getByRole("dialog", { name: "New holiday" });
 
     await user.click(within(dialog).getByRole("button", { name: "Create holiday" }));
-    expect(
-      within(dialog).getByText("Choose a holiday date."),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Choose a holiday date.")).toBeInTheDocument();
     expect(mocks.createHolidayRequest).not.toHaveBeenCalled();
 
     fireEvent.change(within(dialog).getByLabelText(/^Date/), {

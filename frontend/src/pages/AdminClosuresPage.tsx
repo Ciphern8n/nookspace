@@ -222,7 +222,9 @@ export function AdminClosuresPage() {
                     ) : null}
                   </td>
                   <td className="px-5 py-4 text-foreground">
-                    {closure.reason ?? <span className="text-muted-foreground">No reason given</span>}
+                    {closure.reason ?? (
+                      <span className="text-muted-foreground">No reason given</span>
+                    )}
                   </td>
                   <td className="px-5 py-4">
                     {closure.confirmed_reservations > 0 ? (

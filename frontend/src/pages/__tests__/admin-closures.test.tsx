@@ -68,9 +68,7 @@ describe("AdminClosuresPage", () => {
 
   it("schedules a closure and protects dates with confirmed reservations", async () => {
     const user = userEvent.setup();
-    mocks.useAdminClosures.mockReturnValue(
-      swrData([makeClosure({ confirmed_reservations: 2 })]),
-    );
+    mocks.useAdminClosures.mockReturnValue(swrData([makeClosure({ confirmed_reservations: 2 })]));
     renderPage();
 
     expect(screen.getByText("2 confirmed")).toBeInTheDocument();

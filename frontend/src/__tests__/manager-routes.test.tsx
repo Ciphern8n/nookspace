@@ -71,10 +71,7 @@ describe("manager routes", () => {
       screen.getByRole("heading", { level: 1, name: "Algerian public holidays" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Holidays content")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Holidays" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    expect(screen.getByRole("link", { name: "Holidays" })).toHaveAttribute("aria-current", "page");
 
     for (const label of ["Overview", "Rooms", "Closures"]) {
       expect(screen.getByRole("link", { name: label })).toBeInTheDocument();

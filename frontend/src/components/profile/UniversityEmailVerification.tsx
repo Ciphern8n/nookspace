@@ -238,12 +238,7 @@ export function UniversityEmailVerification({
 
       {!verified && savedEmail ? (
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleResend}
-            disabled={resendDisabled}
-          >
+          <Button variant="primary" size="sm" onClick={handleResend} disabled={resendDisabled}>
             {sending ? (
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
             ) : cooldownRemaining > 0 ? (
@@ -256,7 +251,9 @@ export function UniversityEmailVerification({
             {resendLabel}
           </Button>
           {sentTo && cooldownRemaining > 0 ? (
-            <span className="text-sm text-primary-foreground/65">Check your inbox and spam folder.</span>
+            <span className="text-sm text-primary-foreground/65">
+              Check your inbox and spam folder.
+            </span>
           ) : null}
         </div>
       ) : null}

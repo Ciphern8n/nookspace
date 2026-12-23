@@ -132,9 +132,7 @@ export function ReservationDetailModal({ reservationId, onClose }: ReservationDe
               </DetailRow>
               <DetailRow label="Created">{formatDateTime(reservation.created_at)}</DetailRow>
               {reservation.cancelled_at ? (
-                <DetailRow label="Cancelled">
-                  {formatDateTime(reservation.cancelled_at)}
-                </DetailRow>
+                <DetailRow label="Cancelled">{formatDateTime(reservation.cancelled_at)}</DetailRow>
               ) : null}
               <DetailRow label="Base price">
                 <span className="tabular-nums">{formatPrice(reservation.base_price)}</span>

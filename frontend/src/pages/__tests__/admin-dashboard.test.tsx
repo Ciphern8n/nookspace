@@ -4,13 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdminDashboardPage } from "@/pages/AdminDashboardPage";
-import {
-  makeAdminUser,
-  makeDashboard,
-  swrData,
-  swrError,
-  swrLoading,
-} from "@/test/fixtures";
+import { makeAdminUser, makeDashboard, swrData, swrError, swrLoading } from "@/test/fixtures";
 
 const mocks = vi.hoisted(() => ({
   useAdminDashboard: vi.fn(),

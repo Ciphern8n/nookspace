@@ -76,7 +76,10 @@ function DashboardSkeleton() {
     <div className="space-y-8" aria-label="Loading dashboard" role="status">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((item) => (
-          <div key={item} className="rounded-3xl border border-border bg-background p-5 shadow-card">
+          <div
+            key={item}
+            className="rounded-3xl border border-border bg-background p-5 shadow-card"
+          >
             <Skeleton className="h-4 w-28" />
             <Skeleton className="mt-3 h-8 w-20" />
             <Skeleton className="mt-4 h-4 w-4/5" />
@@ -118,7 +121,10 @@ export function AdminDashboardPage() {
             Manage reservations
           </ButtonLink>
           <Button variant="outline" size="sm" onClick={refreshAll} disabled={refreshing}>
-            <RefreshCw className={refreshing ? "size-4 animate-spin" : "size-4"} aria-hidden="true" />
+            <RefreshCw
+              className={refreshing ? "size-4 animate-spin" : "size-4"}
+              aria-hidden="true"
+            />
             {refreshing ? "Refreshing…" : "Refresh data"}
           </Button>
         </div>
@@ -241,9 +247,7 @@ export function AdminDashboardPage() {
 
             <section>
               <div>
-                <h2 className="font-display text-2xl font-bold text-foreground">
-                  Recent activity
-                </h2>
+                <h2 className="font-display text-2xl font-bold text-foreground">Recent activity</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Bookings, cancellations, closures, and holidays as they happen.
                 </p>
@@ -261,9 +265,7 @@ export function AdminDashboardPage() {
                       <li
                         key={item.id}
                         className={
-                          index === 0
-                            ? "flex gap-3 p-4"
-                            : "flex gap-3 border-t border-border p-4"
+                          index === 0 ? "flex gap-3 p-4" : "flex gap-3 border-t border-border p-4"
                         }
                       >
                         <span className="flex size-9 shrink-0 items-center justify-center rounded-2xl bg-surface text-foreground">
@@ -289,9 +291,7 @@ export function AdminDashboardPage() {
           <section>
             <div className="flex items-end justify-between gap-3">
               <div>
-                <h2 className="font-display text-2xl font-bold text-foreground">
-                  Recent accounts
-                </h2>
+                <h2 className="font-display text-2xl font-bold text-foreground">Recent accounts</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {userPage
                     ? `${pluralize(userPage.total, "account")} in total.`
@@ -303,7 +303,10 @@ export function AdminDashboardPage() {
               {usersQuery.isLoading ? (
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {[0, 1, 2].map((item) => (
-                    <div key={item} className="rounded-3xl border border-border bg-background p-5 shadow-card">
+                    <div
+                      key={item}
+                      className="rounded-3xl border border-border bg-background p-5 shadow-card"
+                    >
                       <div className="flex items-center gap-3">
                         <Skeleton className="size-11 shrink-0 rounded-2xl" />
                         <div className="w-full space-y-2">
@@ -335,9 +338,7 @@ export function AdminDashboardPage() {
                           <p className="truncate font-semibold text-foreground">
                             {account.full_name}
                           </p>
-                          <p className="truncate text-sm text-muted-foreground">
-                            {account.email}
-                          </p>
+                          <p className="truncate text-sm text-muted-foreground">{account.email}</p>
                         </div>
                       </div>
                       <div className="mt-4 flex flex-wrap items-center gap-2">

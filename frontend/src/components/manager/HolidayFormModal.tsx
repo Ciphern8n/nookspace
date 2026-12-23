@@ -7,11 +7,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import {
-  createHolidayRequest,
-  refreshManagerCaches,
-  updateHolidayRequest,
-} from "@/hooks/useAdmin";
+import { createHolidayRequest, refreshManagerCaches, updateHolidayRequest } from "@/hooks/useAdmin";
 import type { Holiday } from "@/types/api";
 
 type FieldErrors = Partial<Record<"date" | "name", string>>;

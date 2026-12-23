@@ -232,9 +232,7 @@ export function AdminHolidaysPage() {
                         onClick={() => void handleToggleActive(holiday)}
                         disabled={togglingId === holiday.id}
                         aria-label={
-                          holiday.is_active
-                            ? `Archive ${holiday.name}`
-                            : `Restore ${holiday.name}`
+                          holiday.is_active ? `Archive ${holiday.name}` : `Restore ${holiday.name}`
                         }
                       >
                         {holiday.is_active ? (

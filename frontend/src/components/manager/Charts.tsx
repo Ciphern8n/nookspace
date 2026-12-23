@@ -1,10 +1,10 @@
-import type { AdminDashboardStats, ReservationDayPoint, UpcomingDayLoad, RoomUtilizationItem } from "@/types/api";
-import {
-  formatDate,
-  formatDuration,
-  formatPercent,
-  parseISODate,
-} from "@/lib/format";
+import type {
+  AdminDashboardStats,
+  ReservationDayPoint,
+  UpcomingDayLoad,
+  RoomUtilizationItem,
+} from "@/types/api";
+import { formatDate, formatDuration, formatPercent, parseISODate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const weekdayFormatter = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
@@ -43,13 +43,10 @@ export function BookingsTrendChart({ points }: { points: ReservationDayPoint[] }
             <div
               className={cn(
                 "w-full rounded-t-md transition-colors",
-                point.created > 0
-                  ? "bg-accent group-hover:bg-primary"
-                  : "bg-surface-strong",
+                point.created > 0 ? "bg-accent group-hover:bg-primary" : "bg-surface-strong",
               )}
               style={{
-                height:
-                  point.created > 0 ? `${Math.max(8, (point.created / max) * 100)}%` : "3px",
+                height: point.created > 0 ? `${Math.max(8, (point.created / max) * 100)}%` : "3px",
               }}
               title={`${formatDate(point.date)}: ${point.created} created`}
             />
@@ -120,15 +117,11 @@ export function UpcomingLoadChart({ days }: { days: UpcomingDayLoad[] }) {
             <div
               className={cn(
                 "w-full rounded-t-md transition-colors",
-                day.booked_hours > 0
-                  ? "bg-primary group-hover:bg-accent"
-                  : "bg-surface-strong",
+                day.booked_hours > 0 ? "bg-primary group-hover:bg-accent" : "bg-surface-strong",
               )}
               style={{
                 height:
-                  day.booked_hours > 0
-                    ? `${Math.max(8, (day.booked_hours / max) * 100)}%`
-                    : "3px",
+                  day.booked_hours > 0 ? `${Math.max(8, (day.booked_hours / max) * 100)}%` : "3px",
               }}
               title={`${formatDate(day.date)}: ${formatDuration(day.booked_hours)} in ${day.reservations} reservations`}
             />
@@ -196,17 +189,12 @@ export function RoomUtilizationChart({ items }: { items: RoomUtilizationItem[] }
                   aria-hidden="true"
                   className="mt-2 h-2.5 overflow-hidden rounded-full bg-surface-strong"
                 >
-                  <div
-                    className="h-full rounded-full bg-accent"
-                    style={{ width: `${width}%` }}
-                  />
+                  <div className="h-full rounded-full bg-accent" style={{ width: `${width}%` }} />
                 </div>
                 <p className="mt-1.5 text-sm text-muted-foreground">
                   {formatDuration(item.booked_hours)} booked of{" "}
                   {formatDuration(item.bookable_hours)} open ·{" "}
-                  {item.reservations === 1
-                    ? "1 reservation"
-                    : `${item.reservations} reservations`}
+                  {item.reservations === 1 ? "1 reservation" : `${item.reservations} reservations`}
                 </p>
               </li>
             );

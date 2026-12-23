@@ -6,11 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import {
-  createClosureRequest,
-  refreshManagerCaches,
-  updateClosureRequest,
-} from "@/hooks/useAdmin";
+import { createClosureRequest, refreshManagerCaches, updateClosureRequest } from "@/hooks/useAdmin";
 import { formatDate, todayISO } from "@/lib/format";
 import type { Room, RoomClosure } from "@/types/api";
 
@@ -24,7 +20,7 @@ interface ClosureFormModalProps {
 
 export function ClosureFormModal({ closure, rooms, onClose }: ClosureFormModalProps) {
   const [roomId, setRoomId] = useState<string>(
-    closure ? String(closure.room_id) : rooms.find((room) => room.is_active)?.id.toString() ?? "",
+    closure ? String(closure.room_id) : (rooms.find((room) => room.is_active)?.id.toString() ?? ""),
   );
   const [date, setDate] = useState(closure?.date ?? "");
   const [reason, setReason] = useState(closure?.reason ?? "");
@@ -68,7 +64,7 @@ export function ClosureFormModal({ closure, rooms, onClose }: ClosureFormModalPr
       pushToast({
         variant: "success",
         title: closure ? "Closure updated" : "Closure scheduled",
-        description: `${closure ? closure.room.name : rooms.find((room) => String(room.id) === roomId)?.name ?? "Room"} is closed on ${formatDate(date)}.`,
+        description: `${closure ? closure.room.name : (rooms.find((room) => String(room.id) === roomId)?.name ?? "Room")} is closed on ${formatDate(date)}.`,
       });
       onClose();
     } catch (error) {
