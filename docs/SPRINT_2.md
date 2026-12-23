@@ -109,7 +109,7 @@ jobs are green on the pull request.
 | Kanban board / sprint backlog export | External | Must be produced from the team's project management tool; not reconstructable from the repository |
 | Team member contribution mapping | Pending | Fill section 7 of both sprint reports |
 | Final report / presentation and demo video | Pending | Docs in this folder provide the source material |
-| Optional backlog from Sprint 1 | Not started | Manager account actions (role changes, password resets), reservation rescheduling, `HttpOnly` cookie session option, enforcing CSP, richer auth rate limiting, scheduled holiday refresh, Playwright E2E in CI |
+| Optional backlog from Sprint 1 | Completed in follow-up | Manager password reset emails, reservation rescheduling (customer + manager), optional `HttpOnly` cookie session, enforcing CSP, login + registration throttling, scheduled holiday refresh workflow, Playwright E2E job in CI. See the addendum below. |
 
 ## 5. Retrospective
 
@@ -143,3 +143,22 @@ jobs are green on the pull request.
 | Member | Contributions in this sprint | Evidence |
 | --- | --- | --- |
 | _To be completed by the team_ | | |
+
+## 7. Post-close hardening addendum
+
+After the release freeze, the remaining optional backlog was implemented in the repository:
+
+| Item | Evidence |
+| --- | --- |
+| Manager-triggered password resets | `password_reset_service.py`, migration `b7d1c4e9a2f0`, `POST /api/admin/users/{id}/password-reset`, `POST /api/auth/reset-password`, `/reset-password` page, `test_password_reset.py`, `reset-password.test.tsx` |
+| Reservation rescheduling | `reservation_service.reschedule_reservation`, customer + admin routes, `RescheduleDialog`, `test_rescheduling.py`, `RescheduleDialog.test.tsx` |
+| `HttpOnly` cookie session option | `AUTH_COOKIE_ENABLED` settings, cookie set/clear in `api/routes/auth.py`, cookie fallback in `core/dependencies.py`, `test_auth_hardening.py` |
+| Enforcing CSP | `frontend/vercel.json` (`Content-Security-Policy`, no report-only) |
+| Auth rate limiting | `core/rate_limit.py`, login/register throttles in `api/routes/auth.py`, `test_auth_hardening.py` |
+| Scheduled holiday refresh | `scripts/refresh_holidays.py`, `holiday_refresh_service.py`, `.github/workflows/holiday-refresh.yml`, `test_holiday_refresh.py` |
+| Playwright E2E in CI | `frontend/playwright.config.ts`, `frontend/e2e/booking.spec.ts`, `e2e` job in `.github/workflows/ci.yml` |
+
+Validation after the addendum: 108 backend tests pass (ruff + black clean), 40 frontend tests
+pass, Prettier/ESLint/TypeScript/Vite build pass, and 2 Playwright smoke tests pass against a
+seeded local API + frontend. The live Vercel/Render deployment checklist, kanban export and
+contribution mapping above remain external to the repository.

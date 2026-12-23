@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Clock3, MapPin, XCircle } from "lucide-react";
+import { CalendarClock, Clock3, MapPin, XCircle } from "lucide-react";
 
 import { getApiError } from "@/api/client";
+import { RescheduleDialog } from "@/components/reservations/RescheduleDialog";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -42,9 +43,11 @@ function isInProgress(reservation: Reservation): boolean {
 function ReservationCard({
   reservation,
   onCancel,
+  onReschedule,
 }: {
   reservation: Reservation;
   onCancel: (reservation: Reservation) => void;
+  onReschedule: (reservation: Reservation) => void;
 }) {
   const dateParts = formatDateParts(reservation.reservation_date);
   const statusMeta = STATUS_META[reservation.status];
@@ -127,15 +130,16 @@ function ReservationCard({
             )}
           </div>
           {cancellable ? (
-            <Button
-              variant="outline"
-              size="sm"
-              className="self-start sm:self-auto"
-              onClick={() => onCancel(reservation)}
-            >
-              <XCircle className="size-4" aria-hidden="true" />
-              Cancel reservation
-            </Button>
+            <div className="flex flex-wrap gap-2 self-start sm:justify-end">
+              <Button variant="outline" size="sm" onClick={() => onReschedule(reservation)}>
+                <CalendarClock className="size-4" aria-hidden="true" />
+                Reschedule
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => onCancel(reservation)}>
+                <XCircle className="size-4" aria-hidden="true" />
+                Cancel reservation
+              </Button>
+            </div>
           ) : null}
         </div>
       </div>
@@ -145,6 +149,7 @@ function ReservationCard({
 
 export function ReservationList({ reservations }: { reservations: Reservation[] }) {
   const [selected, setSelected] = useState<Reservation | null>(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState<Reservation | null>(null);
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const { pushToast } = useToast();
@@ -188,10 +193,17 @@ export function ReservationList({ reservations }: { reservations: Reservation[] 
                 setDialogError(null);
                 setSelected(target);
               }}
+              onReschedule={(target) => setRescheduleTarget(target)}
             />
           </li>
         ))}
       </ul>
+
+      <RescheduleDialog
+        mode="customer"
+        reservation={rescheduleTarget}
+        onClose={() => setRescheduleTarget(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(selected)}

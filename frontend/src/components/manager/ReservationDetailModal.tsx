@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Ban, CalendarClock, MapPin, UserRound } from "lucide-react";
 
 import { getApiError } from "@/api/client";
+import { RescheduleDialog } from "@/components/reservations/RescheduleDialog";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
@@ -45,12 +46,14 @@ export function ReservationDetailModal({ reservationId, onClose }: ReservationDe
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
 
   const reservation = detail.data;
 
   function closeAll() {
     setConfirmOpen(false);
     setCancelError(null);
+    setRescheduleOpen(false);
     onClose();
   }
 
@@ -159,23 +162,52 @@ export function ReservationDetailModal({ reservationId, onClose }: ReservationDe
             ) : (
               <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-muted-foreground">
-                  Cancelling releases the room for other customers. This cannot be undone.
+                  {reservation.can_reschedule
+                    ? "Move this session to a new date or time, or cancel it to release the room."
+                    : "Cancelling releases the room for other customers. This cannot be undone."}
                 </p>
-                <Button
-                  variant="dark"
-                  size="sm"
-                  onClick={() => {
-                    setCancelError(null);
-                    setConfirmOpen(true);
-                  }}
-                >
-                  Cancel reservation
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {reservation.can_reschedule ? (
+                    <Button variant="outline" size="sm" onClick={() => setRescheduleOpen(true)}>
+                      <CalendarClock className="size-4" aria-hidden="true" />
+                      Reschedule
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="dark"
+                    size="sm"
+                    onClick={() => {
+                      setCancelError(null);
+                      setConfirmOpen(true);
+                    }}
+                  >
+                    Cancel reservation
+                  </Button>
+                </div>
               </div>
             )}
           </div>
         ) : null}
       </Modal>
+
+      <RescheduleDialog
+        mode="manager"
+        reservation={
+          rescheduleOpen && reservation
+            ? {
+                id: reservation.id,
+                reservation_date: reservation.reservation_date,
+                start_time: reservation.start_time,
+                end_time: reservation.end_time,
+                room: { name: reservation.room.name },
+              }
+            : null
+        }
+        onClose={() => setRescheduleOpen(false)}
+        onRescheduled={async () => {
+          await detail.mutate();
+        }}
+      />
 
       <ConfirmDialog
         open={confirmOpen && reservation !== null}

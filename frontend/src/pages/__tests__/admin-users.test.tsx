@@ -9,12 +9,14 @@ import { makeAdminUser, managerUser, swrData } from "@/test/fixtures";
 const mocks = vi.hoisted(() => ({
   useAdminUsers: vi.fn(),
   updateAdminUserRequest: vi.fn(),
+  sendPasswordResetRequest: vi.fn(),
   refreshManagerCaches: vi.fn(),
 }));
 
 vi.mock("@/hooks/useAdmin", () => ({
   useAdminUsers: mocks.useAdminUsers,
   updateAdminUserRequest: mocks.updateAdminUserRequest,
+  sendPasswordResetRequest: mocks.sendPasswordResetRequest,
   refreshManagerCaches: mocks.refreshManagerCaches,
 }));
 
@@ -65,6 +67,10 @@ beforeEach(() => {
     }),
   );
   mocks.updateAdminUserRequest.mockResolvedValue({ ...customerAccount, role: "MANAGER" });
+  mocks.sendPasswordResetRequest.mockResolvedValue({
+    message: "Password reset email sent.",
+    expires_in_minutes: 30,
+  });
   mocks.refreshManagerCaches.mockResolvedValue(undefined);
 });
 
@@ -138,6 +144,22 @@ describe("AdminUsersPage", () => {
       });
     });
     expect(await screen.findByText("Account re-enabled")).toBeInTheDocument();
+  });
+
+  it("emails a password reset link for an active account", async () => {
+    renderPage();
+    const customerCard = screen.getByText(customerAccount.email).closest("li") as HTMLElement;
+    fireEvent.click(within(customerCard).getByRole("button", { name: "Send password reset" }));
+
+    await waitFor(() => {
+      expect(mocks.sendPasswordResetRequest).toHaveBeenCalledWith(customerAccount.id);
+    });
+    expect(await screen.findByText("Password reset email sent")).toBeInTheDocument();
+
+    const disabledCard = screen.getByText(disabledAccount.email).closest("li") as HTMLElement;
+    expect(
+      within(disabledCard).queryByRole("button", { name: "Send password reset" }),
+    ).not.toBeInTheDocument();
   });
 
   it("applies a trimmed search query from the first page", () => {

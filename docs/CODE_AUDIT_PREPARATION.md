@@ -53,9 +53,12 @@ Render.
 | Double booking under concurrency | `SELECT … FOR UPDATE` on room row, pre-check, plus GiST exclusion constraint; `IntegrityError` mapped to `409` | `reservation_service.create_reservation`, initial migration |
 | Quota bypass under concurrency | `SELECT … FOR UPDATE` on user row before counting `CONFIRMED` reservations | `reservation_service.create_reservation` |
 | SQL injection | SQLAlchemy ORM / parameterised expressions only, no string-built SQL | `backend/app` |
-| XSS | React escaping by default; no `dangerouslySetInnerHTML`; report-only CSP configured on Vercel | `frontend/src`, `frontend/vercel.json` |
+| XSS | React escaping by default; no `dangerouslySetInnerHTML`; enforcing `Content-Security-Policy` on Vercel (`script-src 'self'`, external Vite bundle only) | `frontend/src`, `frontend/vercel.json` |
 | Clickjacking / sniffing | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS | `frontend/vercel.json` |
 | Verification token abuse | 256-bit token, SHA-256 hash stored, 30-min expiry, single use, account + email binding, 60 s resend cooldown, `503` fail-closed when Resend is not configured | `verification_service.py` |
+| Password reset abuse | Manager-only trigger, 256-bit token stored as SHA-256 hash, 30-min expiry, single use, supersession, disabled accounts rejected, reset bumps `token_version` to revoke sessions, `503` fail-closed without email delivery | `password_reset_service.py`, migration `b7d1c4e9a2f0` |
+| Credential stuffing / brute force | Failed-login throttle per email + client address and registration limit per address, `429` with `Retry-After`; successful login clears the counter | `core/rate_limit.py`, `api/routes/auth.py` |
+| Session theft | Short-lived revocable JWT bearer tokens by default; optional `AUTH_COOKIE_ENABLED` HttpOnly cookie (no CSRF token yet, opt-in) | `api/routes/auth.py`, `core/dependencies.py` |
 | University email sharing | Partial unique index on `lower(university_email)` where verified | user model / migration |
 | Production demo accounts | Demo seed refused when `ENVIRONMENT=production`; bootstrap rejects demo emails/passwords; demo login buttons stripped in production builds | `scripts/seed.py`, login page |
 | CORS | Explicit allow-list from `CORS_ORIGINS`, no wildcard with credentials | `app/main.py`, `app/core/config.py` |
@@ -84,10 +87,11 @@ consume quota.
 Returning `403` would reveal that the reservation ID exists. Non-owners receive
 `404 RESERVATION_NOT_FOUND`, which is the same response as a missing row.
 
-**Can a manager cancel a reservation that a customer cannot?**
-No. Both endpoints call `reservation_service.cancel_reservation`, so the same rules apply:
-only before the start time, never when already cancelled or completed. Managers simply bypass
-the ownership restriction.
+**Can a manager cancel or reschedule a reservation that a customer cannot?**
+No. Both endpoints call the same service functions as the customer paths
+(`cancel_reservation`, `reschedule_reservation`), so the same rules apply: only before the
+start time, never when already cancelled or completed, and reschedules re-check the calendar,
+overlap and price. Managers simply bypass the ownership restriction.
 
 **How does the university discount prevent sharing one student's email?**
 Only one account can hold a verified university address: the partial unique index on
@@ -101,10 +105,12 @@ Algerian dataset in `app/integrations/data/jours_feries_dz.json`. Booking decisi
 holidays from the database, so a third-party outage does not block reservations.
 
 **Why store JWTs in `localStorage`?**
-It is a deliberate SPA trade-off: the API is on another origin, so a cookie would require
-`SameSite=None` plus CSRF protection. The token is short-lived, revocable through
-`token_version`, and all routes are guarded server-side. The README lists an `HttpOnly` cookie
-session option as future hardening.
+The frontend keeps the bearer token in `localStorage` by default, and all routes are guarded
+server-side with short-lived, revocable tokens. Because the Vercel SPA and Render API are on
+different origins, cookie mode needs `SameSite=None; Secure`. The backend now supports an opt-in
+`HttpOnly` cookie (`AUTH_COOKIE_ENABLED`, accepted alongside bearer tokens) with `secure`
+forced when needed; it is disabled by default because CSRF tokens are not implemented yet.
+Enabling it is a deployment choice once CSRF protection is added.
 
 **How is the deployment production-safe?**
 `render.yaml` pins the Python runtime and build/start commands, runs migrations in the build
@@ -114,9 +120,12 @@ deployment is still pending verification — the checklist in `DEPLOYMENT.md` is
 
 **What is not covered by automated tests?**
 The integration suite (which exercises PostgreSQL constraints) needs a local PostgreSQL 16
-service; it runs in CI. Browser flows were exercised with `agent-browser` for screenshots but
-there is no Playwright end-to-end suite in CI yet. Manager account mutations cover role changes
-and disabling/re-enabling accounts with session revocation; password resets are not implemented.
+service; it runs in CI. The Playwright smoke suite in CI covers the customer booking +
+reschedule path and manager account management against a seeded development database; exhaustive
+browser coverage of every manager form remains a manual/browser-verification step. Email
+delivery is never exercised against Resend — tests inject fake senders and verify the
+`503`/rollback path when delivery fails. Rescheduling keeps the same room and there is no CSRF
+token for cookie mode yet.
 
 ## 6. Suggested demo script (10–12 minutes)
 
@@ -137,10 +146,14 @@ and disabling/re-enabling accounts with session revocation; password resets are 
    - reservations search, detail, cancel eligibility (`can_cancel`);
    - rooms create/edit/deactivate; show safe-delete outcome;
    - holidays list/create/archive; closures list with conflict visibility and create;
-   - show a closure blocking a booking and a holiday closing a room.
+   - show a closure blocking a booking and a holiday closing a room;
+   - reschedule an eligible reservation from the detail modal;
+   - trigger a password reset email from Accounts (explain the `503` fail-closed response when
+     Resend is not configured).
 4. **Code walkthrough** — `reservation_service.create_reservation` (locks, checks, quote,
    insert), the migration’s `no_overlapping_confirmed_reservations` constraint, the auth
-   dependency, and the role-access matrix test.
+   dependency, `core/rate_limit.py`, password reset token hashing, and the role-access matrix
+   test.
 5. **Quality gates** — open `.github/workflows/ci.yml`, run `npm test` and the backend unit
    tests on the spot, and show the Mermaid diagrams in `docs/uml/`.
 
@@ -148,14 +161,19 @@ and disabling/re-enabling accounts with session revocation; password resets are 
 
 - Live Vercel/Render deployment has not been verified end to end yet; the configuration and
   checklist are complete.
-- Manager account management supports role changes and disable/re-enable but not password resets.
-- Holidays can be archived but not deleted; holiday dates and room names are editable,
-  closures are single-day only, and reservations cannot be rescheduled.
-- There is no audit log; “recent activity” is derived from existing timestamps.
-- Rate limiting covers university verification resends; login and booking rely on
-  platform-level protections.
-- CSP is report-only until violation-free traffic is confirmed.
-- The bundled holiday dataset must be updated by a manager when official dates change.
+- Password resets are manager-triggered only (no public “forgot password” form), and links
+  depend on Resend; delivery failure returns `503` without creating a usable token.
+- Holidays can be archived but not deleted; holiday dates and room names are editable, closures
+  are single-day only, and rescheduling keeps the same room (no room change or multi-booking edit).
+- There is no audit log; “recent activity” is derived from existing timestamps and does not
+  include password reset events.
+- Auth throttling is in-memory per API worker (no shared store yet); booking creation relies on
+  database locks rather than a rate limiter.
+- Cookie session mode has no CSRF token yet and is disabled by default.
+- The enforcing CSP allows `connect-src https:` and `style-src 'unsafe-inline'` (React inline
+  styles/Google Fonts); tighten these if third-party origins are not needed.
+- Scheduled holiday refresh only runs when the `PRODUCTION_DATABASE_URL` secret is configured
+  for the GitHub Actions workflow; the bundled dataset remains the offline fallback.
 - No automated production backups beyond Neon’s default history.
 
 ## 8. Pre-audit checklist

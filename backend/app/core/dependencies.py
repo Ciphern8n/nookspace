@@ -3,10 +3,11 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.security import decode_access_token
 from app.db.session import SessionLocal
 from app.exceptions.domain import ForbiddenError, UnauthorizedError
@@ -48,17 +49,33 @@ def _resolve_user(db: Session, token: str) -> User:
     return user
 
 
-def get_current_user(credentials: BearerCredentials, db: DbSession) -> User:
-    if credentials is None or not credentials.credentials:
+def _request_token(
+    credentials: HTTPAuthorizationCredentials | None, request: Request
+) -> str | None:
+    if credentials is not None and credentials.credentials:
+        return credentials.credentials
+    if settings.auth_cookie_enabled:
+        cookie_token = request.cookies.get(settings.auth_cookie_name)
+        if cookie_token:
+            return cookie_token
+    return None
+
+
+def get_current_user(request: Request, credentials: BearerCredentials, db: DbSession) -> User:
+    token = _request_token(credentials, request)
+    if not token:
         raise UnauthorizedError("Authentication is required.", code="NOT_AUTHENTICATED")
-    return _resolve_user(db, credentials.credentials)
+    return _resolve_user(db, token)
 
 
-def get_current_user_optional(credentials: BearerCredentials, db: DbSession) -> User | None:
-    if credentials is None or not credentials.credentials:
+def get_current_user_optional(
+    request: Request, credentials: BearerCredentials, db: DbSession
+) -> User | None:
+    token = _request_token(credentials, request)
+    if not token:
         return None
     try:
-        return _resolve_user(db, credentials.credentials)
+        return _resolve_user(db, token)
     except (UnauthorizedError, ForbiddenError):
         return None
 

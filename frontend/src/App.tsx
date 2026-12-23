@@ -18,6 +18,7 @@ import { NotFoundPage } from "@/pages/NotFoundPage";
 import { ProfilePage } from "@/pages/ProfilePage";
 import { RegisterPage } from "@/pages/RegisterPage";
 import { ReservationsPage } from "@/pages/ReservationsPage";
+import { ResetPasswordPage } from "@/pages/ResetPasswordPage";
 import { RoomDetailPage } from "@/pages/RoomDetailPage";
 import { RoomsPage } from "@/pages/RoomsPage";
 
@@ -38,6 +39,7 @@ export default function App() {
             <Route path="rooms/:roomId" element={<RoomDetailPage />} />
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />
+            <Route path="reset-password" element={<ResetPasswordPage />} />
             <Route
               path="dashboard"
               element={

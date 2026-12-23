@@ -41,12 +41,19 @@ backend and a React + TypeScript + Tailwind frontend.
   (08:00–11:00) and for verified university emails, never stacked. A quote endpoint powers live
   price previews.
 - **Reservations** — booking creation with future-slot validation, room/calendar policy checks,
-  overlap protection, a maximum of two active reservations per customer, listing, detail and
-  cancellation endpoints.
+  overlap protection, a maximum of two active reservations per customer, listing, detail,
+  cancellation, and rescheduling (customers move their own confirmed future bookings; managers
+  can move any eligible booking through the admin endpoint) with server-side revalidation and
+  price recalculation.
+- **Password resets** — managers trigger a single-use, time-limited reset link from account
+  management; the raw token is emailed through Resend and never stored or shown to the manager.
+  The public confirmation endpoint sets the new password and revokes every existing session.
 - **Security controls** — server-side authorization for every protected read/write, ownership
-  checks (customers cannot read or cancel other customers' reservations), RBAC on room management
-  and admin endpoints, parameterized ORM queries, CORS allow-list, hardened response headers, and
-  no password/hash exposure in response models.
+  checks (customers cannot read, cancel, or reschedule other customers' reservations), RBAC on
+  room management and admin endpoints, parameterized ORM queries, CORS allow-list, hardened
+  response headers, an optional `HttpOnly` session cookie issued alongside bearer tokens, failed
+  login throttling and registration rate limiting with `Retry-After`, and no password/hash
+  exposure in response models.
 - **Data integrity** — Alembic migration with check constraints, unique constraints, indexes and a
   PostgreSQL GiST exclusion constraint that prevents overlapping `CONFIRMED` reservations at the
   database level. Row-level locks (`SELECT … FOR UPDATE`) serialise quota and room-overlap checks.
@@ -65,11 +72,12 @@ backend and a React + TypeScript + Tailwind frontend.
   reservations page with accessible cancel dialog, profile page, and the manager workspace.
   Loading skeletons, error states, empty states, toasts, responsive layouts, reduced-motion support
   and keyboard/focus handling are implemented throughout.
-- **Quality** — 94 backend unit/integration tests (including two real concurrency race tests, the
-  university-verification lifecycle, manager operations, public calendar and account-management
-  coverage), 32 frontend Vitest + Testing Library tests across 8 files, Ruff + Black + Prettier
-  checks, TypeScript type-check, ESLint, and a Vite production build, all wired into GitHub
-  Actions (`NS-16`).
+- **Quality** — 108 backend unit/integration tests (including two real concurrency race tests,
+  the university-verification lifecycle, manager operations, public calendar, account-management,
+  rescheduling, password-reset, auth-hardening and holiday-refresh coverage), 40 frontend Vitest
+  + Testing Library tests across 10 files, 2 Playwright end-to-end smoke tests (booking +
+  reschedule and manager account management), Ruff + Black + Prettier checks, TypeScript
+  type-check, ESLint, and a Vite production build, all wired into GitHub Actions (`NS-16`).
 - **Documentation** — OpenAPI/Swagger at `/docs`, this README, the manager workspace reference in
   [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md), the baseline UML set in
   [`docs/UML_BASELINE.md`](docs/UML_BASELINE.md) (`NS-17`) and the final UML set, ADRs, deployment
@@ -91,7 +99,7 @@ backend and a React + TypeScript + Tailwind frontend.
 │   │   ├── schemas/            # Pydantic request/response schemas
 │   │   └── services/           # auth, email, verification, pricing, availability, admin
 │   ├── migrations/            # Alembic environment and initial migration
-│   ├── scripts/seed.py        # dev demo data + production manager bootstrap
+│   ├── scripts/               # seed.py (demo + production bootstrap), refresh_holidays.py
 │   ├── tests/                 # unit + integration tests
 │   ├── alembic.ini
 │   ├── Dockerfile             # container alternative for the API (runs migrations on start)
@@ -219,6 +227,10 @@ credentials in local development builds only.
 | `RESEND_API_KEY`, `EMAIL_FROM` | for verification | Resend API key and verified sender identity; both must be set or verification requests fail closed with `503` |
 | `UNIVERSITY_VERIFICATION_TOKEN_TTL_MINUTES` | no | Verification token lifetime in minutes, default `30` (5–1440) |
 | `UNIVERSITY_VERIFICATION_COOLDOWN_SECONDS` | no | Per-account resend cooldown in seconds, default `60` (1–3600); repeated requests return `429` with `Retry-After` |
+| `PASSWORD_RESET_TOKEN_TTL_MINUTES` | no | Manager-issued password reset link lifetime in minutes, default `30` (5–1440) |
+| `AUTH_LOGIN_MAX_FAILURES`, `AUTH_LOGIN_WINDOW_SECONDS` | no | Failed-login throttle per email + client address, defaults `5` and `900` (in-memory per API worker) |
+| `AUTH_REGISTER_MAX_ATTEMPTS`, `AUTH_REGISTER_WINDOW_SECONDS` | no | Registration attempts per client address, defaults `20` and `3600` |
+| `AUTH_COOKIE_ENABLED`, `AUTH_COOKIE_NAME`, `AUTH_COOKIE_SAMESITE`, `AUTH_COOKIE_SECURE` | no | Optional HttpOnly session cookie alongside bearer tokens (disabled by default; `secure` is forced in production or when `SameSite=None`) |
 | `HOLIDAY_PROVIDER_URL`, `HOLIDAY_PROVIDER_TIMEOUT_SECONDS`, `HOLIDAY_CACHE_TTL_SECONDS` | no | Nager.Date holiday provider settings |
 
 ### Frontend (`frontend/.env`)
@@ -241,9 +253,10 @@ envelope:
 | --- | --- | --- | --- |
 | GET | `/health` | public | Lightweight API + database health check |
 | POST | `/api/auth/register` | public | Create a customer account (201) |
-| POST | `/api/auth/login` | public | Obtain a bearer token |
-| POST | `/api/auth/logout` | customer | Revoke all tokens for the account |
-| GET | `/api/auth/me` | customer/manager | Current account |
+| POST | `/api/auth/login` | public | Obtain a bearer token (throttled with `429` + `Retry-After` after repeated failed attempts; issues the optional HttpOnly cookie when enabled) |
+| POST | `/api/auth/logout` | customer | Revoke all tokens for the account and clear the session cookie |
+| GET | `/api/auth/me` | customer/manager | Current account (bearer token or enabled session cookie) |
+| POST | `/api/auth/reset-password` | public | Complete a manager-triggered reset with `{ "token", "new_password" }`; revokes existing sessions |
 | POST | `/api/auth/request-university-verification` | customer/manager | Send/resend a single-use university email link through Resend (202; 429 with `Retry-After`; 503 when delivery is unavailable) |
 | POST | `/api/auth/verify-university-email` | customer/manager | Confirm the signed-in account's university email with `{ "token": "…" }` and return the updated user |
 | GET / PATCH | `/api/users/me` | customer/manager | Read/update profile (name, email, university email) |
@@ -259,16 +272,19 @@ envelope:
 | GET | `/api/reservations/me` | customer | List own reservations |
 | GET | `/api/reservations/{id}` | owner/manager | Reservation detail |
 | PATCH | `/api/reservations/{id}/cancel` | owner/manager | Cancel a future confirmed reservation |
+| PATCH | `/api/reservations/{id}/reschedule` | owner/manager | Move a future confirmed reservation to a new date/time in the same room; rechecks calendar, overlap and pricing |
 | GET | `/api/admin/dashboard` | manager | Counts for rooms, customers and reservation states plus upcoming reservations, recent activity, 14-day booking trend, 7-day load and room utilization; metric definitions in [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md) |
 | GET | `/api/admin/reservations` | manager | Paginated reservation list with filters (`status`, `room_id`, `user_id`, `search`, `date_from`, `date_to`, `page`, `page_size`); `search` matches customer name/email or room name |
 | GET | `/api/admin/reservations/{id}` | manager | Reservation detail including a server-computed `can_cancel` flag |
 | PATCH | `/api/admin/reservations/{id}/cancel` | manager | Cancel an eligible reservation using the same rules and locking as customer cancellation |
+| PATCH | `/api/admin/reservations/{id}/reschedule` | manager | Reschedule an eligible reservation using the same rules as customer rescheduling |
 | GET / POST | `/api/admin/holidays` | manager | List (`year`, `include_inactive`) or create Algerian (`DZ`) holidays |
 | PATCH | `/api/admin/holidays/{id}` | manager | Rename, archive (`is_active: false`) or restore a holiday; dates are immutable |
 | GET / POST | `/api/admin/closures` | manager | List closures (`room_id`, `date_from`, `date_to`) or schedule one (`room_id`, `date`, `reason`) |
 | PATCH / DELETE | `/api/admin/closures/{id}` | manager | Edit a closure's date/reason or remove it |
 | GET | `/api/admin/users` | manager | Paginated account list with reservation counts and search |
 | PATCH | `/api/admin/users/{id}` | manager | Change an account's `role` and/or `is_active`; role changes and deactivation revoke sessions, and self-changes or removing the last active manager are rejected (`409`) |
+| POST | `/api/admin/users/{id}/password-reset` | manager | Email a single-use password reset link (`202`; `409` for disabled accounts; `503` when email delivery is unavailable) |
 
 ### Business rules enforced on the server
 
@@ -301,6 +317,21 @@ envelope:
   reservations are transitioned to `COMPLETED` automatically before quota checks and list reads.
 - **Cancellation** — allowed until the session start time; repeat cancellation is rejected with
   `409 ALREADY_CANCELLED`. Reservations in progress or completed cannot be cancelled.
+- **Rescheduling** — only future `CONFIRMED` reservations can move, and the new slot must also be
+  in the future, inside a room that is open on that date, and non-overlapping with every other
+  confirmed booking (a booking's own previous slot is excluded from the check). The room stays
+  the same; the price is recomputed from the current hourly price and the owner's verified
+  university status. Cancelled/completed/started bookings return `409`, invalid windows `422`,
+  and other customers' reservations stay hidden behind `404`.
+- **Password resets** — only managers can request one, and only for an active account. The
+  generated token is 256-bit random, stored only as a SHA-256 hash, expires after the configured
+  lifetime, is single-use, and supersedes earlier unused links. The raw token appears only in the
+  emailed link; managers never see or set passwords. Completing the reset bumps `token_version`
+  so every existing session is revoked.
+- **Authentication throttling** — repeated failed logins for the same email + client address
+  return `429 LOGIN_RATE_LIMITED` with `Retry-After`; a successful login clears the counter.
+  Registration is limited per client address (`429 REGISTER_RATE_LIMITED`). Counters are held in
+  memory per API worker (documented in `docs/DEPLOYMENT.md`).
 - **Privacy** — a customer requesting another customer's reservation receives `404`, not `403`,
   to avoid confirming that the resource exists.
 - **Manager operations** — all `/api/admin/*` endpoints and room writes require `MANAGER`
@@ -320,12 +351,16 @@ The `holidays` table drives holiday closures. `scripts/seed.py` loads the bundle
 `backend/app/integrations/data/jours_feries_dz.json` file (Algerian public holidays for
 2025–2027 from the Nager.Date API) for the current and next two years. `HolidayProvider` in
 `app/services/holiday_service.py` can fetch a year from Nager.Date with a 2.5-second timeout,
-in-memory caching and the bundled dataset as fallback. Managers can now list, create, rename,
-archive and restore holidays from `/admin/holidays` through the manager-only
-`/api/admin/holidays` endpoints (dates are immutable, `DZ` only, unique per date); archived
-holidays stay on record but no longer close rooms. Wiring the provider to scheduled refresh is
-still planned. The public Nager.Date feed for Algeria lists the fixed national holidays; religious
-holidays can be added to the `holidays` table as manager-managed entries.
+in-memory caching and the bundled dataset as fallback. Managers can list, create, rename, archive
+and restore holidays from `/admin/holidays` through the manager-only `/api/admin/holidays`
+endpoints (dates are immutable, `DZ` only, unique per date); archived holidays stay on record but
+no longer close rooms. Scheduled refresh is provided by
+`python -m scripts.refresh_holidays --years 2`, wired to the daily
+[`.github/workflows/holiday-refresh.yml`](.github/workflows/holiday-refresh.yml) workflow (it runs
+when the `PRODUCTION_DATABASE_URL` repository secret is set; otherwise it logs a notice and
+skips). The refresh upserts provider rows by date, never changes manager-managed rows, and never
+reactivates archived holidays. The public Nager.Date feed for Algeria lists the fixed national
+holidays; religious holidays can be added to the `holidays` table as manager-managed entries.
 
 ## Testing and quality checks
 
@@ -338,7 +373,7 @@ cd backend
 .venv/bin/pytest -q
 ```
 
-- **94 tests pass** locally against PostgreSQL 16. Tests cover pricing and discounts, weekend and
+- **108 tests pass** locally against PostgreSQL 16. Tests cover pricing and discounts, weekend and
   holiday rules, auth register/login/logout/token revocation, Argon2id storage, profile updates,
   room CRUD and RBAC, filters, inactive-room visibility, availability, booking creation,
   overlap and adjacency, quota, ownership privacy, cancellation, completion transition, closures,
@@ -346,13 +381,19 @@ cd backend
   and two-room quota race), university email verification (valid confirmation, token hashing,
   invalid/expired/reused tokens, email-change invalidation, duplicate ownership, wrong-account
   attempts, rate limiting/resend supersession, delivery failure without false success, and
-  before/after backend discount eligibility), and manager operations: holiday CRUD validation and
+  before/after backend discount eligibility), manager operations (holiday CRUD validation and
   booking-calendar effect, closure CRUD with reservation-conflict protection, reservation
   search/detail/cancel rules and quota release, room delete outcome header, dashboard
   occupancy/utilization/activity, account role/activation changes with session revocation,
-  self-change and last-manager guards, and public holiday/room-closure calendar endpoints, plus
-  unit tests for operating-hour math, rates, cancel eligibility and schema validation. Tests
-  inject a fake sender and leave Resend credentials blank, so the suite never sends real email.
+  self-change and last-manager guards, public holiday/room-closure calendar endpoints),
+  reservation rescheduling (price recalculation, own-slot exclusion, overlap, authorization,
+  status and past-slot guards, manager path), manager-triggered password resets (hashing,
+  supersession, expiry, single use, disabled accounts, delivery failure, session revocation),
+  auth hardening (login/register throttling, counter reset on success, optional cookie session
+  and secure-cookie rules), holiday-provider refresh (create/update/skip manager and archived
+  rows, idempotency, multi-year runs), plus unit tests for operating-hour math, rates, cancel
+  eligibility and schema validation. Tests inject fake senders and leave Resend credentials
+  blank, so the suite never sends real email.
 - Integration tests need a PostgreSQL database with the `btree_gist` extension available. By
   default they target `postgresql+psycopg://postgres@127.0.0.1:5432/nookspace_test`.
   Override with `TEST_DATABASE_URL`. The test session **drops and recreates the `public` schema**
@@ -377,27 +418,38 @@ npm run lint
 npm run build
 ```
 
-- **32 Vitest + Testing Library tests pass** across 8 files. They cover manager-only route guards
+- **40 Vitest + Testing Library tests pass** across 10 files. They cover manager-only route guards
   (anonymous redirect, customer 403, manager navigation), the operations dashboard (stats, charts,
   upcoming reservations, activity, empty/loading/error states and retry), reservation search and
   filters, detail inspection and eligible/ineligible cancellation, room listing, filtering,
   deactivate, safe-delete outcome and validated creation, holiday create/edit/archive/filter flows,
   closure timeframe filtering, conflict visibility, create/edit/delete confirmation flows,
-  account role changes, disable confirmation/re-enable, self-account locking and search, and the
-  customer closure/holiday calendar on room detail pages. Page tests mock the data hooks and
-  request functions; the real hooks are exercised against the running API during browser
-  verification.
+  account role changes, password reset email trigger, disable confirmation/re-enable,
+  self-account locking and search, the reschedule dialog (customer/manager modes, validation and
+  server errors), the password reset page (missing token, validation, success and expired link),
+  and the customer closure/holiday calendar on room detail pages. Page tests mock the data hooks
+  and request functions; the real hooks are exercised by the Playwright suite below.
+- **Playwright end-to-end tests**: `cd frontend && npm run test:e2e` runs 2 smoke tests against a
+  seeded development API + Vite server (`booking.spec.ts`: customer signs in, books The Focus Pod,
+  reschedules it on the dashboard; manager opens account management and sees password reset
+  actions). The suite expects a fresh demo seed; CI provisions it in the `e2e` job.
 - Type-check and production build pass. ESLint reports zero errors (two advisory Fast Refresh
   warnings for `Button.tsx` and `Toast.tsx`, which intentionally export helper hooks/styles).
 
 ### CI
 
-`.github/workflows/ci.yml` runs both jobs on pushes and pull requests:
+`.github/workflows/ci.yml` runs three jobs on pushes and pull requests:
 
 1. **Backend** — PostgreSQL 16 service container, pip install, `ruff check`, `black --check`,
    `pytest --cov=app`.
 2. **Frontend** — Node 24, `npm ci`, `npm test`, `npx prettier --check .`, `npm run lint`,
    `npm run build` (`tsc --noEmit && vite build`).
+3. **E2E** — PostgreSQL 16 service container, `alembic upgrade head`, demo seed, local API +
+   Vite dev server, Chromium via Playwright, `npm run test:e2e`, report upload on failure.
+
+`.github/workflows/holiday-refresh.yml` is a separate scheduled workflow (daily 03:20 UTC and
+manual dispatch) that runs `python -m scripts.refresh_holidays --years 2` against the
+`PRODUCTION_DATABASE_URL` repository secret; it skips with a notice when the secret is not set.
 
 ## Deployment
 
@@ -457,9 +509,12 @@ frontend shows a "waking up" message on network/timeout errors, and public GETs 
 - Output directory: `dist`
 - Environment variable: `VITE_API_URL=https://<your-render-service>.onrender.com`
 
-`frontend/vercel.json` configures SPA history fallback and baseline security headers (HSTS,
-`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, and a
-report-only CSP starter policy).
+`frontend/vercel.json` configures SPA history fallback and security headers (HSTS,
+`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, and an
+enforcing `Content-Security-Policy`: `default-src 'self'`, `script-src 'self'`, Google Fonts
+styles/fonts, `connect-src 'self' https:`, `object-src 'none'`, `frame-ancestors 'none'`,
+`base-uri 'self'`, `form-action 'self'`). The Vite production build emits only external module
+scripts and stylesheets, so it runs under the enforcing policy without inline-script allowances.
 
 ## Sprint status and next steps
 
@@ -477,12 +532,12 @@ ownership protection, profile status/resend/confirm UI, migration
 reservations, rooms, holidays, closures, and accounts; backend endpoints for holiday CRUD, closure
 CRUD, reservation search/detail/cancel, extended dashboard insights, account role/activation
 changes, and room-delete outcome feedback; backend unit/integration tests, frontend Vitest tests,
-OpenAPI descriptions, and [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md). No database
-migration was required because the models already existed. **Remaining limitations** (also listed
-in the workspace doc): managers can change roles and disable/re-enable accounts but cannot trigger
-password resets, holidays can be archived but not deleted and their dates are immutable, closures
-are single-day only, reservations cannot be rescheduled, and there is no audit log — recent
-activity is derived from timestamps.
+OpenAPI descriptions, and [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md). The
+manager workspace was extended after close-out with reservation rescheduling and
+manager-triggered password reset links (`password_reset_tokens` migration
+`b7d1c4e9a2f0`). **Remaining limitations** (also listed in the workspace doc): holidays can be
+archived but not deleted and their dates are immutable, closures are single-day only, and there
+is no audit log — recent activity is derived from timestamps.
 
 **Customer closure calendar is complete**: the room detail page shows upcoming single-day closures
 and, for rooms that observe public holidays, the next active public holidays from
@@ -499,12 +554,22 @@ hosts. **Remaining release items are external to the repository:** verifying the
 Vercel/Render deployment against the post-deploy checklist, exporting the team kanban board, and
 recording individual contributions in the sprint reports.
 
-**Not yet implemented (future backlog):**
+**Post-close hardening backlog is implemented:**
 
-- Manager-triggered password resets and reservation rescheduling/editing.
-- Hardening: `HttpOnly` cookie session option alongside bearer tokens, production CSP enforcement,
-  richer rate limiting on authentication endpoints, scheduled holiday-provider refresh, and
-  Playwright end-to-end tests in CI.
+- **Reservation rescheduling** — `PATCH /api/reservations/{id}/reschedule` (owner or manager) and
+  `PATCH /api/admin/reservations/{id}/reschedule`, a reschedule dialog on customer cards and the
+  manager detail modal, and `can_reschedule` on admin reservation payloads.
+- **Manager-triggered password resets** — `POST /api/admin/users/{id}/password-reset` emails a
+  single-use link; `/reset-password` lets the account holder set a new password through
+  `POST /api/auth/reset-password`, revoking existing sessions.
+- **Hardening** — failed-login and registration rate limiting with `Retry-After`, an optional
+  `AUTH_COOKIE_ENABLED` HttpOnly session cookie alongside bearer tokens, an enforcing production
+  CSP in `frontend/vercel.json`, scheduled holiday refresh (`scripts/refresh_holidays.py` +
+  `holiday-refresh.yml`), and Playwright end-to-end smoke tests in CI.
+
+**Still external to the repository:** verifying the live Vercel/Render deployment against the
+post-deploy checklist, exporting the team kanban board, and recording individual contributions in
+the sprint reports.
 
 ### Security notes
 
@@ -520,7 +585,18 @@ recording individual contributions in the sprint reports.
   without creating a reusable token or claiming success.
 - The frontend stores the bearer token and user summary in `localStorage` and sends it via the
   `Authorization` header; every React route that renders private data is wrapped in `RequireAuth`
-  and every backend endpoint re-checks ownership/RBAC independently of the UI.
+  and every backend endpoint re-checks ownership/RBAC independently of the UI. Setting
+  `AUTH_COOKIE_ENABLED=true` also issues the JWT as an `HttpOnly` cookie and lets the API accept
+  it when no bearer header is present (set `AUTH_COOKIE_SAMESITE=none` for a cross-site frontend
+  on another origin; `secure` is then forced). The frontend sends credentials with requests so
+  cookie-only clients work, while bearer tokens remain supported. The cookie is opt-in and has
+  no CSRF token yet, so prefer bearer mode until CSRF protection is added.
+- Password reset tokens are random, single-use, expire after the configured lifetime and are
+  stored only as SHA-256 hashes. Managers trigger them but never receive the token, and a
+  successful reset revokes all existing sessions via `token_version`.
+- Failed logins are throttled per email + client address and registrations per client address
+  (`429` + `Retry-After`). Counters live in API process memory, so running multiple workers
+  multiplies the effective limit; use a shared store (e.g. Redis) for strict multi-worker limits.
 - Manager accounts are never creatable through public registration. In production the first
   manager is bootstrapped from `MANAGER_EMAIL` / `MANAGER_PASSWORD`, and the demo accounts with
   known passwords are never seeded; the login page demo buttons are stripped from production

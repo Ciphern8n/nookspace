@@ -33,6 +33,22 @@ services:
         value: "30"
       - key: UNIVERSITY_VERIFICATION_COOLDOWN_SECONDS
         value: "60"
+      - key: PASSWORD_RESET_TOKEN_TTL_MINUTES
+        value: "30"
+      - key: AUTH_LOGIN_MAX_FAILURES
+        value: "5"
+      - key: AUTH_LOGIN_WINDOW_SECONDS
+        value: "900"
+      - key: AUTH_REGISTER_MAX_ATTEMPTS
+        value: "20"
+      - key: AUTH_REGISTER_WINDOW_SECONDS
+        value: "3600"
+      - key: AUTH_COOKIE_ENABLED
+        value: "false"
+      - key: AUTH_COOKIE_NAME
+        value: nookspace_session
+      - key: AUTH_COOKIE_SAMESITE
+        value: lax
       - key: MANAGER_EMAIL
         sync: false
       - key: MANAGER_PASSWORD

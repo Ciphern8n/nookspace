@@ -11,7 +11,7 @@ from app.exceptions.domain import ConflictError, ForbiddenError, NotFoundError
 from app.models.reservation import Reservation, ReservationStatus
 from app.models.room import Room
 from app.models.user import User, UserRole
-from app.schemas.reservation import ReservationCreate
+from app.schemas.reservation import ReservationCreate, ReservationReschedule
 from app.services.holiday_service import assert_room_open
 from app.services.pricing_service import PriceQuote, calculate_quote, validate_time_window
 
@@ -56,7 +56,13 @@ def _active_reservation_count(db: Session, user_id: int) -> int:
 
 
 def _overlap_exists(
-    db: Session, room_id: int, reservation_date: date, start_time: time, end_time: time
+    db: Session,
+    room_id: int,
+    reservation_date: date,
+    start_time: time,
+    end_time: time,
+    *,
+    exclude_id: int | None = None,
 ) -> bool:
     statement = (
         select(Reservation.id)
@@ -69,6 +75,8 @@ def _overlap_exists(
         )
         .limit(1)
     )
+    if exclude_id is not None:
+        statement = statement.where(Reservation.id != exclude_id)
     return db.scalar(statement) is not None
 
 
@@ -250,6 +258,88 @@ def cancel_reservation(db: Session, user: User, reservation_id: int) -> Reservat
         db.commit()
         db.refresh(reservation)
         return reservation
+    except Exception:
+        db.rollback()
+        raise
+
+
+def reschedule_reservation(
+    db: Session, user: User, reservation_id: int, payload: ReservationReschedule
+) -> Reservation:
+    validate_time_window(payload.start_time, payload.end_time)
+    ensure_future_slot(payload.reservation_date, payload.start_time)
+
+    try:
+        complete_past_reservations(db)
+        reservation = _get_visible_reservation(db, user, reservation_id)
+
+        if reservation.status == ReservationStatus.CANCELLED.value:
+            raise ConflictError("This reservation is already cancelled.", code="ALREADY_CANCELLED")
+        if reservation.status == ReservationStatus.COMPLETED.value:
+            raise ConflictError(
+                "Completed reservations cannot be rescheduled.", code="ALREADY_COMPLETED"
+            )
+        if combine_local(reservation.reservation_date, reservation.start_time) <= local_naive_now():
+            raise ConflictError(
+                "Reservations cannot be rescheduled after their start time.",
+                code="CANNOT_RESCHEDULE_STARTED",
+            )
+
+        # Lock the room after the reservation row, matching booking and closure
+        # locking so the overlap check sees the latest committed bookings.
+        room = db.execute(
+            select(Room).where(Room.id == reservation.room_id).with_for_update()
+        ).scalar_one_or_none()
+        if room is None:
+            raise NotFoundError("Room not found.", code="ROOM_NOT_FOUND")
+        if not room.is_active:
+            raise ConflictError(
+                "This room is not currently available for booking.", code="ROOM_UNAVAILABLE"
+            )
+
+        assert_room_open(db, room, payload.reservation_date)
+
+        if _overlap_exists(
+            db,
+            room.id,
+            payload.reservation_date,
+            payload.start_time,
+            payload.end_time,
+            exclude_id=reservation.id,
+        ):
+            raise ConflictError(
+                OVERLAP_ERROR_MESSAGE,
+                code="ROOM_ALREADY_BOOKED",
+                fields=[{"field": "start_time", "message": OVERLAP_ERROR_MESSAGE}],
+            )
+
+        owner = db.get(User, reservation.user_id)
+        quote = calculate_quote(
+            room.base_hourly_price,
+            payload.start_time,
+            payload.end_time,
+            university_eligible=bool(owner and owner.university_email_verified),
+        )
+        reservation.reservation_date = payload.reservation_date
+        reservation.start_time = payload.start_time
+        reservation.end_time = payload.end_time
+        reservation.base_price = quote.base_price
+        reservation.discount_percentage = quote.discount_percentage
+        reservation.discount_amount = quote.discount_amount
+        reservation.final_price = quote.final_price
+        db.commit()
+        db.refresh(reservation)
+        return reservation
+    except IntegrityError as exc:
+        db.rollback()
+        constraint_name = getattr(getattr(exc.orig, "diag", None), "constraint_name", "") or ""
+        if "overlap" in constraint_name or "overlap" in str(exc).lower():
+            raise ConflictError(
+                OVERLAP_ERROR_MESSAGE,
+                code="ROOM_ALREADY_BOOKED",
+                fields=[{"field": "start_time", "message": OVERLAP_ERROR_MESSAGE}],
+            ) from exc
+        raise
     except Exception:
         db.rollback()
         raise

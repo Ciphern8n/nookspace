@@ -82,6 +82,17 @@ export interface ReservationPayload {
   end_time: string;
 }
 
+export interface ReschedulePayload {
+  reservation_date: string;
+  start_time: string;
+  end_time: string;
+}
+
+export interface PasswordResetRequestResponse {
+  message: string;
+  expires_in_minutes: number;
+}
+
 export type ReservationStatus = "CONFIRMED" | "CANCELLED" | "COMPLETED";
 
 export interface Reservation {
@@ -178,6 +189,7 @@ export interface AdminReservation {
   created_at: string;
   cancelled_at: string | null;
   can_cancel: boolean;
+  can_reschedule: boolean;
   customer: AdminCustomer;
   room: RoomBrief;
 }

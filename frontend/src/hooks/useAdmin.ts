@@ -13,7 +13,9 @@ import type {
   HolidayCreatePayload,
   HolidayUpdatePayload,
   Paged,
+  PasswordResetRequestResponse,
   ReservationStatus,
+  ReschedulePayload,
   Room,
   RoomClosure,
   RoomClosureCreatePayload,
@@ -177,6 +179,26 @@ export async function updateAdminUserRequest(
   payload: AdminUserUpdatePayload,
 ): Promise<AdminUser> {
   const response = await api.patch<AdminUser>(`/api/admin/users/${userId}`, payload);
+  return response.data;
+}
+
+export async function rescheduleAdminReservationRequest(
+  reservationId: number,
+  payload: ReschedulePayload,
+): Promise<AdminReservation> {
+  const response = await api.patch<AdminReservation>(
+    `/api/admin/reservations/${reservationId}/reschedule`,
+    payload,
+  );
+  return response.data;
+}
+
+export async function sendPasswordResetRequest(
+  userId: number,
+): Promise<PasswordResetRequestResponse> {
+  const response = await api.post<PasswordResetRequestResponse>(
+    `/api/admin/users/${userId}/password-reset`,
+  );
   return response.data;
 }
 

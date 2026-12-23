@@ -73,6 +73,33 @@ class UniversityVerificationRequestRead(BaseModel):
     expires_in_minutes: int
 
 
+class PasswordResetRequestRead(BaseModel):
+    message: str
+    expires_in_minutes: int
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1, max_length=512)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("token")
+    @classmethod
+    def clean_token(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Enter the password reset token from your email")
+        return cleaned
+
+    @field_validator("new_password")
+    @classmethod
+    def reject_blank_password(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Password must contain at least 8 characters")
+        return value
+
+
 class UniversityVerificationConfirmRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

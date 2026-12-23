@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { RefreshCw, Search, SearchX, UserCheck, UserX } from "lucide-react";
+import { KeyRound, RefreshCw, Search, SearchX, UserCheck, UserX } from "lucide-react";
 
 import { getApiError } from "@/api/client";
 import { Pagination } from "@/components/manager/Pagination";
@@ -9,7 +9,12 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input, Select } from "@/components/ui/FormControls";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
-import { refreshManagerCaches, updateAdminUserRequest, useAdminUsers } from "@/hooks/useAdmin";
+import {
+  refreshManagerCaches,
+  sendPasswordResetRequest,
+  updateAdminUserRequest,
+  useAdminUsers,
+} from "@/hooks/useAdmin";
 import { formatDateTime, getInitials, pluralize } from "@/lib/format";
 import { useAuthStore } from "@/stores/authStore";
 import type { AdminUser, AdminUserUpdatePayload, Role } from "@/types/api";
@@ -24,13 +29,14 @@ export function AdminUsersPage() {
   const [appliedSearch, setAppliedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [resetBusyId, setResetBusyId] = useState<number | null>(null);
   const [disableTarget, setDisableTarget] = useState<AdminUser | null>(null);
   const [disableBusy, setDisableBusy] = useState(false);
   const [disableError, setDisableError] = useState<string | null>(null);
   const usersQuery = useAdminUsers(page, PAGE_SIZE, appliedSearch);
 
   const pageData = usersQuery.data;
-  const isBusy = busyId !== null || disableBusy;
+  const isBusy = busyId !== null || resetBusyId !== null || disableBusy;
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -109,6 +115,27 @@ export function AdminUsersPage() {
       "Account re-enabled",
       `${user.full_name} can sign in again.`,
     );
+  }
+
+  async function handleSendPasswordReset(user: AdminUser) {
+    if (resetBusyId !== null) return;
+    setResetBusyId(user.id);
+    try {
+      const result = await sendPasswordResetRequest(user.id);
+      pushToast({
+        variant: "success",
+        title: "Password reset email sent",
+        description: `${user.full_name} can choose a new password through the link sent to ${user.email}. It expires in ${result.expires_in_minutes} minutes.`,
+      });
+    } catch (error) {
+      pushToast({
+        variant: "error",
+        title: "Could not send the reset email",
+        description: getApiError(error, "We couldn't send that password reset email.").message,
+      });
+    } finally {
+      setResetBusyId(null);
+    }
   }
 
   return (
@@ -261,7 +288,18 @@ export function AdminUsersPage() {
                       <option value="CUSTOMER">Customer</option>
                       <option value="MANAGER">Manager</option>
                     </Select>
-                    <div className="flex items-center sm:pt-6">
+                    <div className="flex flex-wrap items-center gap-2 sm:pt-6">
+                      {user.is_active ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void handleSendPasswordReset(user)}
+                          disabled={isBusy}
+                        >
+                          <KeyRound className="size-4" aria-hidden="true" />
+                          {resetBusyId === user.id ? "Sending…" : "Send password reset"}
+                        </Button>
+                      ) : null}
                       {isSelf ? (
                         <span className="text-sm text-muted-foreground">
                           Managed by another manager.

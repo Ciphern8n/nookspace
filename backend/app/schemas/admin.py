@@ -31,6 +31,7 @@ class AdminReservationRead(BaseModel):
     created_at: datetime
     cancelled_at: datetime | None = None
     can_cancel: bool = False
+    can_reschedule: bool = False
     customer: AdminCustomer
     room: RoomBrief
 

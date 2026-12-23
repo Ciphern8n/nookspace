@@ -26,7 +26,7 @@ os.environ["EMAIL_FROM"] = ""
 
 TRUNCATE_TABLES = (
     "room_equipment, reservations, room_closures, holidays, equipment, "
-    "rooms, university_email_tokens, users"
+    "rooms, university_email_tokens, password_reset_tokens, users"
 )
 
 
@@ -69,3 +69,12 @@ def client():
 
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
+
+
+@pytest.fixture(autouse=True)
+def reset_auth_rate_limiter():
+    from app.core.rate_limit import auth_rate_limiter
+
+    auth_rate_limiter.reset_all()
+    yield
+    auth_rate_limiter.reset_all()

@@ -109,7 +109,7 @@ current repository.
 - **Context:** The project needs a low-cost, low-ops deployment with managed PostgreSQL,
   migrations and health checks, and a CI pipeline that gates merges.
 - **Decision:** Host the SPA on Vercel (`frontend/vercel.json` adds SPA rewrites, security
-  headers and a report-only CSP), the API on Render via `render.yaml` (build runs
+  headers and an enforcing CSP), the API on Render via `render.yaml` (build runs
   `pip install` then `alembic upgrade head`, health check `/health`), and PostgreSQL on Neon.
   GitHub Actions runs Ruff, Black, pytest, ESLint, `tsc` and the Vite build. A `Dockerfile`
   is kept for container-based hosts.
@@ -120,3 +120,39 @@ current repository.
   `FRONTEND_BASE_URL`, `RESEND_API_KEY`, `EMAIL_FROM` and `VITE_API_URL`. Live end-to-end
   verification and the team's kanban board remain external checklist items (see
   [`DEPLOYMENT.md`](DEPLOYMENT.md) and [`CODE_AUDIT_PREPARATION.md`](CODE_AUDIT_PREPARATION.md)).
+
+## ADR-008 — Hardening backlog: rescheduling, reset emails, throttling, cookie opt-in, CSP, E2E
+
+- **Status:** Accepted (post-close hardening)
+- **Context:** The Sprint 2 backlog listed manager-triggered password resets, reservation
+  rescheduling, an HttpOnly cookie option, enforcing CSP, auth rate limiting, scheduled holiday
+  refresh and Playwright E2E in CI.
+- **Decision:**
+  - **Rescheduling** reuses one service (`reservation_service.reschedule_reservation`) for
+    customer and manager routes, keeping row locks, calendar/overlap checks and price
+    recalculation identical. The room does not change.
+  - **Password resets** follow the verification-token pattern (`password_reset_tokens`,
+    SHA-256 hash only, single-use, TTL, supersession). Managers only trigger the email; the
+    account holder sets the password, which bumps `token_version`. Email failure returns `503`
+    and rolls back uncommitted token changes.
+  - **Rate limiting** is an in-process sliding window keyed by email + client address for failed
+    logins and by client address for registrations, returning `429` with `Retry-After`. This is
+    honest for the single-worker Render setup; a shared store is required to enforce strict
+    limits across multiple workers.
+  - **Cookie session** is opt-in (`AUTH_COOKIE_ENABLED`): login/register also set the JWT as an
+    HttpOnly cookie, dependencies accept it when no bearer header exists, and logout clears it.
+    It remains off by default because no CSRF token exists yet; `SameSite=None` forces `Secure`.
+  - **CSP** is promoted from report-only to enforcing because the Vite bundle contains no inline
+    scripts; styles still allow `'unsafe-inline'` for React inline styles and Google Fonts.
+  - **Holiday refresh** is a CLI script (`scripts/refresh_holidays.py`) run by a scheduled
+    GitHub Actions workflow, upserting provider rows without touching manager rows or
+    reactivating archived dates.
+  - **Playwright** smoke tests run in CI against a freshly migrated/seeded Postgres service,
+    local API and Vite server.
+- **Alternatives considered:** Manager-visible temporary passwords (violates “managers never set
+  passwords” and leaks credentials); cookie-only auth (CSRF complexity and cross-site setup);
+  Redis-backed counters (extra infrastructure for a single-worker free tier).
+- **Consequences:** The optional backlog is implemented and tested. Remaining operational notes:
+  rate-limit counters reset on restart and are per worker; cookie mode needs CSRF before it is
+  recommended; the holiday workflow requires `PRODUCTION_DATABASE_URL`; Playwright expects a
+  fresh seed.

@@ -14,6 +14,7 @@ from app.schemas.admin import (
     AdminUserRead,
     AdminUserUpdate,
 )
+from app.schemas.auth import PasswordResetRequestRead
 from app.schemas.holiday import (
     AdminRoomClosureRead,
     HolidayCreate,
@@ -22,7 +23,8 @@ from app.schemas.holiday import (
     RoomClosureCreate,
     RoomClosureUpdate,
 )
-from app.services import admin_service, calendar_service
+from app.schemas.reservation import ReservationReschedule
+from app.services import admin_service, calendar_service, password_reset_service
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
 
@@ -102,6 +104,25 @@ def cancel_reservation(
     return admin_service.cancel_reservation(db, manager, reservation_id)
 
 
+@router.patch(
+    "/reservations/{reservation_id}/reschedule",
+    response_model=AdminReservationRead,
+    summary="Reschedule a reservation (manager only)",
+    description=(
+        "Moves a future CONFIRMED reservation to a new date and time window in the same "
+        "room. Reuses the customer rescheduling rules: future slot validation, room "
+        "opening calendar, overlap protection, and server-side price recalculation."
+    ),
+)
+def reschedule_reservation(
+    reservation_id: int,
+    payload: ReservationReschedule,
+    db: DbSession,
+    manager: ManagerUser,
+) -> AdminReservationRead:
+    return admin_service.reschedule_reservation(db, manager, reservation_id, payload)
+
+
 @router.get(
     "/users",
     response_model=AdminUserPage,
@@ -132,6 +153,36 @@ def update_user(
     user_id: int, payload: AdminUserUpdate, db: DbSession, manager: ManagerUser
 ) -> AdminUserRead:
     return admin_service.update_user(db, manager, user_id, payload)
+
+
+@router.post(
+    "/users/{user_id}/password-reset",
+    response_model=PasswordResetRequestRead,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Email a password reset link (manager only)",
+    description=(
+        "Generates a single-use, time-limited password reset link and emails it to the "
+        "account's address through Resend. The raw token is never returned or stored, so "
+        "managers never see or set passwords. Previous unused links are invalidated; "
+        "returns 503 when email delivery is unavailable."
+    ),
+    responses={
+        401: {"description": "Authentication is required."},
+        403: {"description": "Manager role required."},
+        404: {"description": "Account not found."},
+        409: {"description": "The account is disabled."},
+        503: {"description": "Email delivery is unavailable."},
+    },
+)
+def request_password_reset(
+    user_id: int, db: DbSession, response: Response, _: ManagerUser
+) -> PasswordResetRequestRead:
+    result = password_reset_service.request_password_reset(db, user_id)
+    response.headers["Cache-Control"] = "no-store"
+    return PasswordResetRequestRead(
+        message="Password reset email sent.",
+        expires_in_minutes=result.expires_in_minutes,
+    )
 
 
 @router.get(

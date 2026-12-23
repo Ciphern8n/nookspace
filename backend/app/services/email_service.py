@@ -13,6 +13,51 @@ def build_university_verification_url(raw_token: str) -> str:
     return f"{base_url}/profile?{query}"
 
 
+def build_password_reset_url(raw_token: str) -> str:
+    base_url = settings.frontend_base_url.strip().rstrip("/")
+    query = urlencode({"reset_token": raw_token})
+    return f"{base_url}/reset-password?{query}"
+
+
+def send_password_reset_email(
+    *,
+    to_email: str,
+    full_name: str,
+    raw_token: str,
+    expires_minutes: int,
+) -> None:
+    reset_url = build_password_reset_url(raw_token)
+    safe_name = escape(full_name)
+    safe_email = escape(to_email)
+    safe_url = escape(reset_url, quote=True)
+    subject = "Reset your NookSpace password"
+    text = (
+        f"Hi {full_name},\n\n"
+        f"A NookSpace manager started a password reset for your account ({to_email}).\n\n"
+        f"Choose a new password: {reset_url}\n\n"
+        f"This single-use link expires in {expires_minutes} minutes. Your existing sessions "
+        "will be signed out once the new password is saved.\n\n"
+        "If you did not expect this email, you can safely ignore it — your password will not "
+        "change until the link above is used."
+    )
+    html = (
+        f"<p>Hi {safe_name},</p>"
+        f"<p>A NookSpace manager started a password reset for your account "
+        f"(<strong>{safe_email}</strong>).</p>"
+        f'<p><a href="{safe_url}">Choose a new password</a></p>'
+        f"<p>This single-use link expires in {expires_minutes} minutes. Your existing sessions "
+        "will be signed out once the new password is saved.</p>"
+        "<p>If you did not expect this email, you can safely ignore it — your password will "
+        "not change until the link above is used.</p>"
+    )
+    resend_client.send_email(
+        to_address=to_email,
+        subject=subject,
+        html=html,
+        text=text,
+    )
+
+
 def send_university_verification_email(
     *,
     to_email: str,

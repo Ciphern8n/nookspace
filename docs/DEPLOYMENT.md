@@ -36,6 +36,10 @@ release still has to do outside the repository.
 | `EMAIL_FROM` | for verification | Verified sender address |
 | `UNIVERSITY_VERIFICATION_TOKEN_TTL_MINUTES` | no | Default `30` |
 | `UNIVERSITY_VERIFICATION_COOLDOWN_SECONDS` | no | Default `60` |
+| `PASSWORD_RESET_TOKEN_TTL_MINUTES` | no | Default `30` (5–1440) |
+| `AUTH_LOGIN_MAX_FAILURES` / `AUTH_LOGIN_WINDOW_SECONDS` | no | Defaults `5` / `900`; per-worker failed-login throttle |
+| `AUTH_REGISTER_MAX_ATTEMPTS` / `AUTH_REGISTER_WINDOW_SECONDS` | no | Defaults `20` / `3600`; per-worker registration limit |
+| `AUTH_COOKIE_ENABLED` / `AUTH_COOKIE_NAME` / `AUTH_COOKIE_SAMESITE` / `AUTH_COOKIE_SECURE` | no | Optional HttpOnly cookie session alongside bearer tokens; disabled by default, `secure` forced in production or with `samesite=none` |
 | `HOLIDAY_PROVIDER_URL` | no | Default Nager.Date base URL |
 | `HOLIDAY_PROVIDER_TIMEOUT_SECONDS` | no | Default `2.5` |
 | `HOLIDAY_CACHE_TTL_SECONDS` | no | Provider cache lifetime |
@@ -119,11 +123,17 @@ docker run --rm -p 8000:8000 --env-file backend/.env nookspace-api
    value is baked into the bundle.
 4. `frontend/vercel.json` provides SPA rewrites to `/index.html` and the security headers:
    `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`,
-   `Permissions-Policy`, `Strict-Transport-Security` and
-   `Content-Security-Policy-Report-Only`. After verifying no violations in the console,
-   promote the CSP to an enforcing `Content-Security-Policy`.
+   `Permissions-Policy`, `Strict-Transport-Security` and an enforcing `Content-Security-Policy`
+   (`default-src 'self'; script-src 'self'; … connect-src 'self' https:`). The Vite build emits
+   only external module scripts, so no inline-script allowance is needed. If you later add a
+   third-party origin (analytics, another API host), extend `connect-src`/`img-src` for that
+   origin. The v0 preview strips CSP headers so the app can render in its iframe; verify the
+   header with `curl -I` on the deployed URL.
 5. Add the Vercel domain(s) to the backend `CORS_ORIGINS` and set `FRONTEND_BASE_URL` to the
    same origin, then redeploy the API so email links point at the right host.
+6. Optional: set `AUTH_COOKIE_ENABLED=true` (with `AUTH_COOKIE_SAMESITE=none` for the
+   cross-origin Vercel/Render pair) to also issue the JWT as an `HttpOnly` cookie; leave it
+   disabled while the frontend uses bearer tokens and there is no CSRF token.
 
 ## 7. CI gates
 
@@ -132,8 +142,16 @@ docker run --rm -p 8000:8000 --env-file backend/.env nookspace-api
 - **Backend:** Ruff lint and format check, Black check, pytest against a PostgreSQL 16 service
   container (including concurrency tests for the quota and overlap rules).
 - **Frontend:** ESLint, `tsc` type-check, Vitest + Testing Library, Vite production build.
+- **E2E:** PostgreSQL 16 service container, migrations + demo seed, local API and Vite dev
+  server, Playwright Chromium smoke tests (`frontend/e2e/booking.spec.ts`), report uploaded on
+  failure.
 
-A branch should only be merged when both jobs are green.
+`.github/workflows/holiday-refresh.yml` runs daily at 03:20 UTC (and on manual dispatch) to
+refresh the next two years of Algerian public holidays from the configured provider. Add the
+`PRODUCTION_DATABASE_URL` repository secret (the Neon connection string) to enable it; without
+the secret the workflow logs a notice and exits successfully.
+
+A branch should only be merged when all jobs are green.
 
 ## 8. Post-deploy verification
 
@@ -143,14 +161,20 @@ Complete this checklist and record the result (date, URL, person) in the sprint 
 - [ ] Manager sign-in works with the bootstrapped account and `/admin` loads the dashboard
 - [ ] Customer registration, sign-in and profile update work against the deployed API
 - [ ] Room list and availability search load from the public catalogue
-- [ ] A booking can be created, appears in the dashboard, and can be cancelled
+- [ ] A booking can be created, appears in the dashboard, can be rescheduled, and can be cancelled
 - [ ] A second overlapping booking receives `409 ROOM_ALREADY_BOOKED`
 - [ ] A third active reservation receives `409 ACTIVE_RESERVATION_LIMIT`
 - [ ] University verification email arrives via Resend and the link confirms the address
       (or the endpoint returns `503` if Resend is intentionally not configured)
+- [ ] Manager "Send password reset" emails a link that opens `/reset-password`, sets a new
+      password and signs out old sessions (or returns `503` if Resend is not configured)
+- [ ] Repeated failed logins return `429` with `Retry-After`; a valid login clears the counter
 - [ ] Logout invalidates the token (subsequent `/api/auth/me` returns `401`)
-- [ ] Browser console shows no CSP report-only violations
-- [ ] Security headers are present on the Vercel response (`curl -I <frontend-url>`)
+- [ ] Browser console shows no Content Security Policy violations on the deployed build
+- [ ] `curl -I <frontend-url>` shows the enforcing `Content-Security-Policy` and other security
+      headers
+- [ ] The holiday-refresh workflow has `PRODUCTION_DATABASE_URL` set (or has logged its skip
+      notice) and a manual run completes
 
 ## 9. Rollback and operations
 
@@ -172,7 +196,13 @@ Complete this checklist and record the result (date, URL, person) in the sprint 
 
 - Live deployment has not been verified end to end; the checklist above is the release gate.
 - No automated database backup policy is configured beyond Neon's default history.
-- Rate limiting is implemented only for university verification resends; login and booking
-  endpoints rely on platform-level protections.
+- Auth throttling (failed logins and registrations) and the optional HttpOnly cookie session are
+  implemented in the FastAPI app; rate-limit counters are in-memory per worker, so run a single
+  API worker or add a shared store (e.g. Redis) for strict multi-worker limits. Booking creation
+  relies on row locks and the database exclusion constraint rather than a rate limiter.
+- Cookie mode (`AUTH_COOKIE_ENABLED`) has no CSRF token yet; keep it disabled unless the
+  frontend and API share a same-site setup or you add CSRF protection.
+- Playwright E2E runs against a freshly seeded database; point it at a disposable environment,
+  not production data.
 - Demo accounts are blocked in production by `scripts.seed`, but any development database
   promoted to production should still be checked for demo users.

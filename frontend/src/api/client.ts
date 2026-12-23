@@ -41,6 +41,9 @@ export function clearStoredSession(): void {
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "",
   timeout: 60000,
+  // Lets the browser send the optional HttpOnly session cookie when the API
+  // enables AUTH_COOKIE_ENABLED; bearer tokens continue to work as before.
+  withCredentials: true,
   headers: { Accept: "application/json", "Content-Type": "application/json" },
 });
 

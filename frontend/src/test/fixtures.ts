@@ -70,6 +70,7 @@ export function makeReservation(overrides: Partial<AdminReservation> = {}): Admi
     created_at: "2026-12-20T10:00:00+00:00",
     cancelled_at: null,
     can_cancel: true,
+    can_reschedule: true,
     customer: { id: 12, full_name: "Alice Benali", email: "alice@example.dz" },
     room: { id: 1, name: "Atlas Studio", location: "Algiers Centre", capacity: 6 },
     ...overrides,

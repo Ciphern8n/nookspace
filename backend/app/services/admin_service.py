@@ -26,9 +26,11 @@ from app.schemas.admin import (
     RoomUtilizationItem,
     UpcomingDayLoad,
 )
+from app.schemas.reservation import ReservationReschedule
 from app.services.holiday_service import active_holiday_map, is_weekend
 from app.services.reservation_service import cancel_reservation as cancel_with_rules
 from app.services.reservation_service import complete_past_reservations
+from app.services.reservation_service import reschedule_reservation as reschedule_with_rules
 
 DASHBOARD_WINDOW_DAYS = 14
 UPCOMING_LOAD_DAYS = 7
@@ -88,6 +90,10 @@ def _can_cancel(reservation: Reservation, now_local: datetime) -> bool:
     return combine_local(reservation.reservation_date, reservation.start_time) > now_local
 
 
+def _can_reschedule(reservation: Reservation, now_local: datetime) -> bool:
+    return _can_cancel(reservation, now_local)
+
+
 def _reservation_response(
     reservation: Reservation, now_local: datetime | None = None
 ) -> AdminReservationRead:
@@ -105,6 +111,7 @@ def _reservation_response(
         created_at=reservation.created_at,
         cancelled_at=reservation.cancelled_at,
         can_cancel=_can_cancel(reservation, moment),
+        can_reschedule=_can_reschedule(reservation, moment),
         customer=AdminCustomer.model_validate(reservation.user),
         room=reservation.room,
     )
@@ -468,6 +475,15 @@ def cancel_reservation(db: Session, manager: User, reservation_id: int) -> Admin
     # Reuse the customer cancellation rules so status checks, the start-time
     # cutoff, and row locking stay identical for every cancellation path.
     reservation = cancel_with_rules(db, manager, reservation_id)
+    return _reservation_response(reservation)
+
+
+def reschedule_reservation(
+    db: Session, manager: User, reservation_id: int, payload: ReservationReschedule
+) -> AdminReservationRead:
+    # Reuse the customer rescheduling rules so slot, calendar, overlap, and
+    # pricing checks stay identical for customer and manager paths.
+    reservation = reschedule_with_rules(db, manager, reservation_id, payload)
     return _reservation_response(reservation)
 
 
