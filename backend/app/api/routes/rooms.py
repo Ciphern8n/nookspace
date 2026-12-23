@@ -144,5 +144,10 @@ def update_room(room_id: int, payload: RoomUpdate, db: DbSession, _: ManagerUser
     ),
 )
 def delete_room(room_id: int, db: DbSession, _: ManagerUser) -> Response:
-    room_service.delete_room(db, room_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    outcome = room_service.delete_room(db, room_id)
+    # The X-Room-Delete-Result header tells the manager UI whether the room was
+    # permanently deleted or kept as an inactive record for reservation history.
+    return Response(
+        status_code=status.HTTP_204_NO_CONTENT,
+        headers={"X-Room-Delete-Result": outcome},
+    )

@@ -1,10 +1,11 @@
 # NookSpace
 
 NookSpace is a modern coworking and study-room reservation platform for students,
-freelancers and professionals in Algeria. This repository contains the completed Sprint 1
-foundation: a FastAPI + PostgreSQL backend and a React + TypeScript + Tailwind frontend.
+freelancers and professionals in Algeria. This repository contains the Sprint 1 foundation and
+the manager operations workspace: a FastAPI + PostgreSQL backend and a React + TypeScript +
+Tailwind frontend.
 
-## What is included (Sprint 1)
+## What is included
 
 - **Authentication & accounts** — email + password registration and login, Argon2id password
   hashing, JWT bearer tokens, logout that revokes existing tokens, profile updates, and a
@@ -31,15 +32,23 @@ foundation: a FastAPI + PostgreSQL backend and a React + TypeScript + Tailwind f
 - **Data integrity** — Alembic migration with check constraints, unique constraints, indexes and a
   PostgreSQL GiST exclusion constraint that prevents overlapping `CONFIRMED` reservations at the
   database level. Row-level locks (`SELECT … FOR UPDATE`) serialise quota and room-overlap checks.
+- **Manager operations workspace** — manager-only pages for operations overview (upcoming
+  reservations, recent activity, occupancy, charts), reservation search/detail/cancel, room
+  create/edit/deactivate/safe-delete, Algerian holiday list/create/edit/archive, and single-day
+  room closures. Backend endpoints under `/api/admin/*` enforce `MANAGER` role, validate input,
+  protect confirmed reservations from closure conflicts, and reuse the existing cancellation and
+  room services. Full contract in [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md).
 - **Frontend experience** — public landing page, room discovery with live availability filters,
   room detail page, booking widget with live quote, login/register, customer dashboard, full
-  reservations page with accessible cancel dialog, profile page, and a manager operations overview.
+  reservations page with accessible cancel dialog, profile page, and the manager workspace.
   Loading skeletons, error states, empty states, toasts, responsive layouts, reduced-motion support
   and keyboard/focus handling are implemented throughout.
-- **Quality** — 69 backend unit/integration tests (including two real concurrency race tests and
-  the university-verification lifecycle), Ruff + Black checks, TypeScript type-check, ESLint, and
-  a Vite production build, all wired into GitHub Actions (`NS-16`).
-- **Documentation** — OpenAPI/Swagger at `/docs`, this README, and the baseline UML diagram set in
+- **Quality** — 85 backend unit/integration tests (including two real concurrency race tests, the
+  university-verification lifecycle, and manager operations coverage), 25 frontend Vitest +
+  Testing Library tests, Ruff + Black checks, TypeScript type-check, ESLint, and a Vite production
+  build, all wired into GitHub Actions (`NS-16`).
+- **Documentation** — OpenAPI/Swagger at `/docs`, this README, the manager workspace reference in
+  [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md), and the baseline UML diagram set in
   [`docs/UML_BASELINE.md`](docs/UML_BASELINE.md) (`NS-17`).
 
 ## Repository structure
@@ -48,7 +57,7 @@ foundation: a FastAPI + PostgreSQL backend and a React + TypeScript + Tailwind f
 .
 ├── backend/
 │   ├── app/
-│   │   ├── api/routes/        # auth, users, rooms, reservations, admin, health
+│   │   ├── api/routes/        # auth, users, rooms, reservations, admin (+ holidays/closures), health
 │   │   ├── core/              # settings, security, dependencies, date helpers
 │   │   ├── db/                # declarative base, session factory
 │   │   ├── exceptions/        # domain errors and JSON error handlers
@@ -68,15 +77,17 @@ foundation: a FastAPI + PostgreSQL backend and a React + TypeScript + Tailwind f
 │   ├── public/                # favicon + generated hero/about imagery
 │   ├── src/
 │   │   ├── api/               # Axios client, error normalization, SWR fetcher
-│   │   ├── components/        # ui, layout, booking, reservations
-│   │   ├── hooks/             # SWR data hooks + session sync
+│   │   ├── components/        # ui, layout, booking, reservations, manager workspace
+│   │   ├── hooks/             # SWR data hooks (customer + manager) + session sync
 │   │   ├── lib/               # formatting, validation, navigation helpers
-│   │   ├── pages/             # Home, Rooms, RoomDetail, Login, Register, Dashboard, …
+│   │   ├── pages/             # Home, Rooms, RoomDetail, Login, Dashboard, Admin* manager pages, …
 │   │   ├── stores/            # Zustand auth store
+│   │   ├── test/              # Vitest setup and fixtures
 │   │   └── types/             # Typed API contracts
 │   ├── index.html
 │   ├── vercel.json            # SPA rewrites + security headers
 │   └── .env.example
+├── docs/MANAGER_WORKSPACE.md   # Manager API + dashboard metric definitions
 ├── docs/UML_BASELINE.md
 ├── .github/workflows/ci.yml
 ├── docker-compose.yml         # local PostgreSQL 16
@@ -192,14 +203,20 @@ envelope:
 | GET | `/api/rooms/equipment` | public | Distinct equipment names |
 | GET | `/api/rooms/availability` | public | Availability search: `date`, `start_time`, `end_time`, `min_capacity`, `equipment`, `location`, `search` |
 | GET | `/api/rooms/{id}` | public | Room detail |
-| POST / PATCH / DELETE | `/api/rooms` & `/api/rooms/{id}` | manager | Room management; deletion deactivates rooms with history |
+| POST / PATCH / DELETE | `/api/rooms` & `/api/rooms/{id}` | manager | Room management; deletion deactivates rooms with history and sets `X-Room-Delete-Result: deleted \| deactivated` |
 | POST | `/api/reservations/quote` | public | Server-side price preview (student discount included when signed in) |
 | POST | `/api/reservations` | customer | Create a confirmed reservation (201) |
 | GET | `/api/reservations/me` | customer | List own reservations |
 | GET | `/api/reservations/{id}` | owner/manager | Reservation detail |
 | PATCH | `/api/reservations/{id}/cancel` | owner/manager | Cancel a future confirmed reservation |
-| GET | `/api/admin/dashboard` | manager | Counts for rooms, customers and reservation states |
-| GET | `/api/admin/reservations` | manager | Paginated reservation list with filters (`status`, `room_id`, `user_id`, `date_from`, `date_to`, `page`, `page_size`) |
+| GET | `/api/admin/dashboard` | manager | Counts for rooms, customers and reservation states plus upcoming reservations, recent activity, 14-day booking trend, 7-day load and room utilization; metric definitions in [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md) |
+| GET | `/api/admin/reservations` | manager | Paginated reservation list with filters (`status`, `room_id`, `user_id`, `search`, `date_from`, `date_to`, `page`, `page_size`); `search` matches customer name/email or room name |
+| GET | `/api/admin/reservations/{id}` | manager | Reservation detail including a server-computed `can_cancel` flag |
+| PATCH | `/api/admin/reservations/{id}/cancel` | manager | Cancel an eligible reservation using the same rules and locking as customer cancellation |
+| GET / POST | `/api/admin/holidays` | manager | List (`year`, `include_inactive`) or create Algerian (`DZ`) holidays |
+| PATCH | `/api/admin/holidays/{id}` | manager | Rename, archive (`is_active: false`) or restore a holiday; dates are immutable |
+| GET / POST | `/api/admin/closures` | manager | List closures (`room_id`, `date_from`, `date_to`) or schedule one (`room_id`, `date`, `reason`) |
+| PATCH / DELETE | `/api/admin/closures/{id}` | manager | Edit a closure's date/reason or remove it |
 | GET | `/api/admin/users` | manager | Paginated account list with reservation counts and search |
 
 ### Business rules enforced on the server
@@ -230,6 +247,16 @@ envelope:
   `409 ALREADY_CANCELLED`. Reservations in progress or completed cannot be cancelled.
 - **Privacy** — a customer requesting another customer's reservation receives `404`, not `403`,
   to avoid confirming that the resource exists.
+- **Manager operations** — all `/api/admin/*` endpoints and room writes require `MANAGER`
+  (`401` anonymous, `403` customer). Holidays are restricted to Algeria (`DZ`) and unique per date
+  (`409 HOLIDAY_EXISTS`). Closures are single-day, cannot be scheduled in the past (`422
+  CLOSURE_IN_PAST`), cannot duplicate an existing closure (`409 CLOSURE_EXISTS`), and cannot target
+  a date with confirmed reservations (`409 ROOM_HAS_RESERVATIONS`); closure creation locks the room
+  row so it serialises with booking creation and never bypasses the reservation constraints.
+  Manager cancellation reuses the customer cancellation service (status, start-time cutoff and row
+  locking), releasing the customer's quota. Dashboard utilization uses a documented 12-hour
+  operating day (08:00–20:00) over the next 14 days, excluding closures, weekend-closed days and
+  active holidays. See [`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md).
 
 ### Public holidays
 
@@ -237,10 +264,12 @@ The `holidays` table drives holiday closures. `scripts/seed.py` loads the bundle
 `backend/app/integrations/data/jours_feries_dz.json` file (Algerian public holidays for
 2025–2027 from the Nager.Date API) for the current and next two years. `HolidayProvider` in
 `app/services/holiday_service.py` can fetch a year from Nager.Date with a 2.5-second timeout,
-in-memory caching and the bundled dataset as fallback; wiring it to scheduled refresh and manager
-holiday CRUD endpoints/UI is part of Sprint 2. The public Nager.Date feed for Algeria lists the
-fixed national holidays; religious holidays can be added to the `holidays` table as manager-managed
-entries.
+in-memory caching and the bundled dataset as fallback. Managers can now list, create, rename,
+archive and restore holidays from `/admin/holidays` through the manager-only
+`/api/admin/holidays` endpoints (dates are immutable, `DZ` only, unique per date); archived
+holidays stay on record but no longer close rooms. Wiring the provider to scheduled refresh is
+still planned. The public Nager.Date feed for Algeria lists the fixed national holidays; religious
+holidays can be added to the `holidays` table as manager-managed entries.
 
 ## Testing and quality checks
 
@@ -253,16 +282,20 @@ cd backend
 .venv/bin/pytest -q
 ```
 
-- **69 tests pass** locally against PostgreSQL 16. Tests cover pricing and discounts, weekend and
+- **85 tests pass** locally against PostgreSQL 16. Tests cover pricing and discounts, weekend and
   holiday rules, auth register/login/logout/token revocation, Argon2id storage, profile updates,
   room CRUD and RBAC, filters, inactive-room visibility, availability, booking creation,
   overlap and adjacency, quota, ownership privacy, cancellation, completion transition, closures,
   holidays, admin stats/lists, two thread-level concurrency races (same room double-book race
-  and two-room quota race), and university email verification: valid confirmation, token hashing,
+  and two-room quota race), university email verification (valid confirmation, token hashing,
   invalid/expired/reused tokens, email-change invalidation, duplicate ownership, wrong-account
   attempts, rate limiting/resend supersession, delivery failure without false success, and
-  before/after backend discount eligibility. Tests inject a fake sender and leave Resend
-  credentials blank, so the suite never sends real email.
+  before/after backend discount eligibility), and manager operations: holiday CRUD validation and
+  booking-calendar effect, closure CRUD with reservation-conflict protection, reservation
+  search/detail/cancel rules and quota release, room delete outcome header, dashboard
+  occupancy/utilization/activity, plus unit tests for operating-hour math, rates, cancel
+  eligibility and schema validation. Tests inject a fake sender and leave Resend credentials
+  blank, so the suite never sends real email.
 - Integration tests need a PostgreSQL database with the `btree_gist` extension available. By
   default they target `postgresql+psycopg://postgres@127.0.0.1:5432/nookspace_test`.
   Override with `TEST_DATABASE_URL`. The test session **drops and recreates the `public` schema**
@@ -281,13 +314,22 @@ cd backend
 
 ```bash
 cd frontend
+npm test
 npx tsc --noEmit
 npm run lint
 npm run build
 ```
 
-Type-check and production build pass. ESLint reports zero errors (two advisory Fast Refresh
-warnings for `Button.tsx` and `Toast.tsx`, which intentionally export helper hooks/styles).
+- **25 Vitest + Testing Library tests pass** across 6 files. They cover manager-only route guards
+  (anonymous redirect, customer 403, manager navigation), the operations dashboard (stats, charts,
+  upcoming reservations, activity, empty/loading/error states and retry), reservation search and
+  filters, detail inspection and eligible/ineligible cancellation, room listing, filtering,
+  deactivate, safe-delete outcome and validated creation, holiday create/edit/archive/filter flows,
+  and closure timeframe filtering, conflict visibility, create/edit/delete confirmation flows.
+  Page tests mock the data hooks and request functions; the real hooks are exercised against the
+  running API during browser verification.
+- Type-check and production build pass. ESLint reports zero errors (two advisory Fast Refresh
+  warnings for `Button.tsx` and `Toast.tsx`, which intentionally export helper hooks/styles).
 
 ### CI
 
@@ -295,7 +337,8 @@ warnings for `Button.tsx` and `Toast.tsx`, which intentionally export helper hoo
 
 1. **Backend** — PostgreSQL 16 service container, pip install, `ruff check`, `black --check`,
    `pytest --cov=app`.
-2. **Frontend** — Node 24, `npm ci`, `npm run lint`, `npm run build` (`tsc --noEmit && vite build`).
+2. **Frontend** — Node 24, `npm ci`, `npm test`, `npm run lint`, `npm run build`
+   (`tsc --noEmit && vite build`).
 
 ## Deployment
 
@@ -367,14 +410,23 @@ ownership protection, profile status/resend/confirm UI, migration
 [`docs/UNIVERSITY_EMAIL_VERIFICATION.md`](docs/UNIVERSITY_EMAIL_VERIFICATION.md). Delivery requires
 `RESEND_API_KEY`, `EMAIL_FROM`, and a public `FRONTEND_BASE_URL` on the API service.
 
-**Still planned for Sprint 2** (foundations already exist in the data model/API):
+**Manager operations workspace is complete**: manager-only routes for the operations overview,
+reservations, rooms, holidays, and closures; backend endpoints for holiday CRUD, closure CRUD,
+reservation search/detail/cancel, extended dashboard insights, and room-delete outcome feedback;
+backend unit/integration tests, frontend Vitest tests, OpenAPI descriptions, and
+[`docs/MANAGER_WORKSPACE.md`](docs/MANAGER_WORKSPACE.md). No database migration was required
+because the models already existed. **Remaining limitations** (also listed in the workspace doc):
+account management is still read-only, holidays can be archived but not deleted and their dates are
+immutable, closures are single-day only, reservations cannot be rescheduled, and there is no audit
+log — recent activity is derived from timestamps.
 
-- Manager operations UI: Holiday list/archive and closure create/delete screens, plus dashboard
-  charts for reservation totals, utilization and cancellation rates.
-- Manager CRUD for rooms/holidays/closures/users and reservation management actions beyond the
-  read-only overview.
+**Still planned for Sprint 2**:
+
+- Account management actions for managers (roles, disabling accounts, password resets) and
+  reservation rescheduling/editing.
 - Hardening: `HttpOnly` cookie session option alongside bearer tokens, production CSP enforcement,
-  richer rate limiting on authentication endpoints, and Playwright end-to-end tests in CI.
+  richer rate limiting on authentication endpoints, scheduled holiday-provider refresh, and
+  Playwright end-to-end tests in CI.
 
 ### Security notes
 

@@ -2,12 +2,25 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response, status
 
 from app.core.dependencies import DbSession, ManagerUser
 from app.models.reservation import ReservationStatus
-from app.schemas.admin import AdminDashboardStats, AdminReservationPage, AdminUserPage
-from app.services import admin_service
+from app.schemas.admin import (
+    AdminDashboardStats,
+    AdminReservationPage,
+    AdminReservationRead,
+    AdminUserPage,
+)
+from app.schemas.holiday import (
+    AdminRoomClosureRead,
+    HolidayCreate,
+    HolidayRead,
+    HolidayUpdate,
+    RoomClosureCreate,
+    RoomClosureUpdate,
+)
+from app.services import admin_service, calendar_service
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
 
@@ -15,7 +28,12 @@ router = APIRouter(prefix="/admin", tags=["Administration"])
 @router.get(
     "/dashboard",
     response_model=AdminDashboardStats,
-    summary="Manager dashboard metrics",
+    summary="Manager dashboard metrics and insights",
+    description=(
+        "Returns reservation counts, upcoming reservations, recent manager activity, "
+        "booking trends for the last 14 days, booked hours for the next 7 days, and a "
+        "14-day room utilization breakdown (08:00–20:00 operating day, closed dates excluded)."
+    ),
 )
 def dashboard(db: DbSession, _: ManagerUser) -> AdminDashboardStats:
     return admin_service.get_dashboard(db)
@@ -24,7 +42,7 @@ def dashboard(db: DbSession, _: ManagerUser) -> AdminDashboardStats:
 @router.get(
     "/reservations",
     response_model=AdminReservationPage,
-    summary="List all reservations (manager only)",
+    summary="Search and list all reservations (manager only)",
 )
 def list_reservations(
     db: DbSession,
@@ -34,6 +52,11 @@ def list_reservations(
     ),
     room_id: int | None = Query(default=None, gt=0),
     user_id: int | None = Query(default=None, gt=0),
+    search: str | None = Query(
+        default=None,
+        max_length=120,
+        description="Matches customer name, customer email, or room name",
+    ),
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
     page: int = Query(default=1, ge=1),
@@ -44,11 +67,37 @@ def list_reservations(
         status=status_filter.value if status_filter else None,
         room_id=room_id,
         user_id=user_id,
+        search=search,
         date_from=date_from,
         date_to=date_to,
         page=page,
         page_size=page_size,
     )
+
+
+@router.get(
+    "/reservations/{reservation_id}",
+    response_model=AdminReservationRead,
+    summary="Inspect a reservation in detail (manager only)",
+)
+def get_reservation(reservation_id: int, db: DbSession, _: ManagerUser) -> AdminReservationRead:
+    return admin_service.get_reservation(db, reservation_id)
+
+
+@router.patch(
+    "/reservations/{reservation_id}/cancel",
+    response_model=AdminReservationRead,
+    summary="Cancel an eligible reservation (manager only)",
+    description=(
+        "Uses the same rules as customer cancellation: only CONFIRMED reservations that "
+        "have not started can be cancelled. Completed, already-cancelled, or started "
+        "reservations are rejected with 409."
+    ),
+)
+def cancel_reservation(
+    reservation_id: int, db: DbSession, manager: ManagerUser
+) -> AdminReservationRead:
+    return admin_service.cancel_reservation(db, manager, reservation_id)
 
 
 @router.get(
@@ -64,3 +113,94 @@ def list_users(
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> AdminUserPage:
     return admin_service.list_users(db, search=search, page=page, page_size=page_size)
+
+
+@router.get(
+    "/holidays",
+    response_model=list[HolidayRead],
+    summary="List Algerian public holidays (manager only)",
+)
+def list_holidays(
+    db: DbSession,
+    _: ManagerUser,
+    year: int | None = Query(default=None, ge=2000, le=2100),
+    include_inactive: bool = Query(default=True),
+) -> list[HolidayRead]:
+    holidays = calendar_service.list_holidays(db, year=year, include_inactive=include_inactive)
+    return [HolidayRead.model_validate(holiday) for holiday in holidays]
+
+
+@router.post(
+    "/holidays",
+    response_model=HolidayRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create an Algerian public holiday (manager only)",
+)
+def create_holiday(payload: HolidayCreate, db: DbSession, _: ManagerUser) -> HolidayRead:
+    holiday = calendar_service.create_holiday(db, payload)
+    return HolidayRead.model_validate(holiday)
+
+
+@router.patch(
+    "/holidays/{holiday_id}",
+    response_model=HolidayRead,
+    summary="Rename or archive/reactivate a holiday (manager only)",
+)
+def update_holiday(
+    holiday_id: int, payload: HolidayUpdate, db: DbSession, _: ManagerUser
+) -> HolidayRead:
+    holiday = calendar_service.update_holiday(db, holiday_id, payload)
+    return HolidayRead.model_validate(holiday)
+
+
+@router.get(
+    "/closures",
+    response_model=list[AdminRoomClosureRead],
+    summary="List room closures (manager only)",
+)
+def list_closures(
+    db: DbSession,
+    _: ManagerUser,
+    room_id: int | None = Query(default=None, gt=0),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+) -> list[AdminRoomClosureRead]:
+    return calendar_service.list_closures(db, room_id=room_id, date_from=date_from, date_to=date_to)
+
+
+@router.post(
+    "/closures",
+    response_model=AdminRoomClosureRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Schedule a room closure (manager only)",
+    description=(
+        "Schedules a single-day closure for a room. Dates in the past are rejected with "
+        "422, duplicate closures with 409 CLOSURE_EXISTS, and dates that still hold "
+        "confirmed reservations with 409 ROOM_HAS_RESERVATIONS."
+    ),
+)
+def create_closure(
+    payload: RoomClosureCreate, db: DbSession, _: ManagerUser
+) -> AdminRoomClosureRead:
+    return calendar_service.create_closure(db, payload)
+
+
+@router.patch(
+    "/closures/{closure_id}",
+    response_model=AdminRoomClosureRead,
+    summary="Edit a room closure (manager only)",
+)
+def update_closure(
+    closure_id: int, payload: RoomClosureUpdate, db: DbSession, _: ManagerUser
+) -> AdminRoomClosureRead:
+    return calendar_service.update_closure(db, closure_id, payload)
+
+
+@router.delete(
+    "/closures/{closure_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Remove a room closure (manager only)",
+)
+def delete_closure(closure_id: int, db: DbSession, _: ManagerUser) -> Response:
+    calendar_service.delete_closure(db, closure_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

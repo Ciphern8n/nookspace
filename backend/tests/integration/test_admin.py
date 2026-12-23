@@ -48,7 +48,20 @@ def test_admin_dashboard_reservations_and_users(client) -> None:
 
     dashboard = client.get("/api/admin/dashboard", headers=manager_headers)
     assert dashboard.status_code == 200
-    assert dashboard.json() == {
+    body = dashboard.json()
+    assert {
+        key: body[key]
+        for key in (
+            "total_rooms",
+            "active_rooms",
+            "inactive_rooms",
+            "total_customers",
+            "total_reservations",
+            "active_reservations",
+            "completed_reservations",
+            "cancelled_reservations",
+        )
+    } == {
         "total_rooms": 1,
         "active_rooms": 1,
         "inactive_rooms": 0,
@@ -58,6 +71,27 @@ def test_admin_dashboard_reservations_and_users(client) -> None:
         "completed_reservations": 0,
         "cancelled_reservations": 1,
     }
+    assert body["upcoming_count"] == 1
+    assert body["today_reservations"] == 0
+    assert body["cancellation_rate"] == 50.0
+    assert body["occupancy_rate"] >= 0
+    assert len(body["daily_reservations"]) == 14
+    assert sum(point["created"] for point in body["daily_reservations"]) == 2
+    assert len(body["upcoming_load"]) == 7
+    assert body["upcoming_load"][0] == {
+        "date": body["upcoming_load"][0]["date"],
+        "booked_hours": 0.0,
+        "reservations": 0,
+    }
+    assert len(body["upcoming_reservations"]) == 1
+    assert body["upcoming_reservations"][0]["can_cancel"] is True
+    assert len(body["room_utilization"]) == 1
+    assert body["room_utilization"][0]["room_name"] == "Admin Room"
+    assert [item["kind"] for item in body["recent_activity"]] == [
+        "RESERVATION_CANCELLED",
+        "RESERVATION_CREATED",
+        "RESERVATION_CREATED",
+    ]
 
     confirmed = client.get(
         "/api/admin/reservations",

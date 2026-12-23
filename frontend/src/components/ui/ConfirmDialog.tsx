@@ -10,6 +10,7 @@ interface ConfirmDialogProps {
   description: string;
   confirmLabel: string;
   cancelLabel?: string;
+  busyLabel?: string;
   busy?: boolean;
   error?: string | null;
   onConfirm: () => void;
@@ -25,6 +26,7 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   cancelLabel = "Keep reservation",
+  busyLabel = "Cancelling…",
   busy = false,
   error,
   onConfirm,
@@ -112,7 +114,7 @@ export function ConfirmDialog({
           </Button>
           <Button variant="dark" onClick={onConfirm} disabled={busy}>
             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-            {busy ? "Cancelling…" : confirmLabel}
+            {busy ? busyLabel : confirmLabel}
           </Button>
         </div>
       </div>
