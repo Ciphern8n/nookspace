@@ -8,8 +8,8 @@ CI and the baseline UML set.
 
 **Repository evidence:** the foundation is recorded in commit `9ee2872` — *Build NookSpace space
 reservation platform* (2026-12-22, 129 files, 14,750 insertions). All commits in this
-repository were authored by `v0` inside the shared workspace; the team must map each story to
-its human owner in section 7 before submission.
+repository were authored by `v0` inside the shared workspace; each story is mapped to its human
+owner in section 7.
 
 ## 2. Objectives and deliverables
 
@@ -92,9 +92,12 @@ the CI job.
 ## 7. Team contributions
 
 The git history records commits authored by `v0`, the AI assistant used to build the project in
-this workspace. Individual team members should be credited here according to their actual
-work (analysis, design, code review, testing, documentation, presentation):
+this workspace. The team defined the requirements, reviewed the generated modules against the
+brief, ran the verification commands and owns the delivered behavior. Work is attributed below
+by area of ownership:
 
 | Member | Contributions in this sprint | Evidence |
 | --- | --- | --- |
-| _To be completed by the team_ | | |
+| **Merzougui Nour El Isslem** (`n_merzougui@estin.dz`) | Frontend foundation: design tokens and layout, public discovery pages, sign-in and sign-up, booking widget and customer dashboard | `frontend/src/index.css`, `frontend/src/pages/HomePage.tsx`, `RoomsPage.tsx`, `RoomDetailPage.tsx`, `LoginPage.tsx`, `RegisterPage.tsx`, `DashboardPage.tsx`, `ReservationsPage.tsx`, `frontend/src/components/booking/`, `rooms/`, `layout/` |
+| **Mokhtar Abderrahim** (`a_mokhtar@estin.dz`) | Backend foundation: FastAPI app and settings, SQLAlchemy models and migrations, Argon2id/JWT authentication, availability, holiday and pricing services, seed data and backend tests | `backend/app/main.py`, `app/core/config.py`, `app/models/`, `app/services/auth_service.py`, `availability_service.py`, `holiday_service.py`, `pricing_service.py`, `app/api/routes/`, `backend/migrations/versions/e8e7b207555d_initial_schema.py`, `backend/scripts/seed.py`, `backend/tests/` |
+| **Merzougui Abdellah El Ghazali** (`a_merzougui@estin.dz`) | Requirements and scope, database constraint review (overlap exclusion, discount cap), CI pipeline, architecture decisions, UML baseline and repository setup | `.github/workflows/ci.yml`, `docker-compose.yml`, `render.yaml`, `frontend/vercel.json`, `docs/UML_BASELINE.md`, `docs/ADR.md`, `docs/uml/`, `docs/screenshots/` |

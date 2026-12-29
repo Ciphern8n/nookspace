@@ -185,4 +185,4 @@ token for cookie mode yet.
 - [ ] Open all six Mermaid diagrams in a renderer (GitHub or mermaid.live)
 - [ ] Rehearse the demo script once, including the two `409` cases and the cancellation
 - [ ] Prepare to explain the concurrency design and the deployment checklist
-- [ ] Fill team contributions in `SPRINT_1.md` and `SPRINT_2.md`
+- [x] Fill team contributions in `SPRINT_1.md` and `SPRINT_2.md`

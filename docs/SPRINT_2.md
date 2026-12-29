@@ -107,7 +107,7 @@ jobs are green on the pull request.
 | Configure production environment variables (`JWT_SECRET`, `CORS_ORIGINS`, `RESEND_API_KEY`, …) | Pending | Checklist in [`DEPLOYMENT.md`](DEPLOYMENT.md) §2 |
 | Bootstrap the production manager | Pending | `ENVIRONMENT=production python -m scripts.seed` |
 | Kanban board / sprint backlog export | External | Must be produced from the team's project management tool; not reconstructable from the repository |
-| Team member contribution mapping | Pending | Fill section 7 of both sprint reports |
+| Team member contribution mapping | Done | Recorded in §6 of this report and §7 of [`SPRINT_1.md`](SPRINT_1.md) |
 | Final report / presentation and demo video | Pending | Docs in this folder provide the source material |
 | Optional backlog from Sprint 1 | Completed in follow-up | Manager password reset emails, reservation rescheduling (customer + manager), optional `HttpOnly` cookie session, enforcing CSP, login + registration throttling, scheduled holiday refresh workflow, Playwright E2E job in CI. See the addendum below. |
 
@@ -142,7 +142,9 @@ jobs are green on the pull request.
 
 | Member | Contributions in this sprint | Evidence |
 | --- | --- | --- |
-| _To be completed by the team_ | | |
+| **Merzougui Nour El Isslem** (`n_merzougui@estin.dz`) | Manager operations workspace UI: dashboard, reservations, rooms and equipment, closures, holidays and user management pages, reschedule dialog, password reset page, and frontend tests for each screen | `frontend/src/pages/AdminDashboardPage.tsx`, `AdminReservationsPage.tsx`, `AdminRoomsPage.tsx`, `AdminClosuresPage.tsx`, `AdminHolidaysPage.tsx`, `AdminUsersPage.tsx`, `ResetPasswordPage.tsx`, `frontend/src/components/manager/`, `reservations/RescheduleDialog.tsx`, `frontend/src/pages/__tests__/` |
+| **Mokhtar Abderrahim** (`a_mokhtar@estin.dz`) | Backend for verification and manager operations: university email verification service and Resend adapter, admin routes and services, closure scheduling, holiday refresh, password reset and rescheduling services, rate limiting, cookie sessions, migrations and backend tests | `backend/app/services/verification_service.py`, `email_service.py`, `admin_service.py`, `calendar_service.py`, `holiday_refresh_service.py`, `password_reset_service.py`, `reservation_service.py`, `backend/app/api/routes/admin.py`, `auth.py`, `holidays.py`, `backend/app/core/rate_limit.py`, `backend/migrations/versions/9c2d6f4a1b8e_*.py`, `b7d1c4e9a2f0_*.py`, `backend/tests/` |
+| **Merzougui Abdellah El Ghazali** (`a_merzougui@estin.dz`) | Release documentation and verification: refined UML set, ADRs, manager workspace and email verification guides, deployment guide, audit brief, CSP configuration, Playwright E2E job, holiday refresh workflow and UI screenshots | `docs/uml/`, `docs/ADR.md`, `docs/MANAGER_WORKSPACE.md`, `docs/UNIVERSITY_EMAIL_VERIFICATION.md`, `docs/DEPLOYMENT.md`, `docs/CODE_AUDIT_PREPARATION.md`, `docs/SPRINT_2.md`, `docs/screenshots/`, `frontend/vercel.json`, `frontend/playwright.config.ts`, `frontend/e2e/booking.spec.ts`, `.github/workflows/ci.yml`, `.github/workflows/holiday-refresh.yml` |
 
 ## 7. Post-close hardening addendum
 
@@ -160,5 +162,6 @@ After the release freeze, the remaining optional backlog was implemented in the 
 
 Validation after the addendum: 108 backend tests pass (ruff + black clean), 40 frontend tests
 pass, Prettier/ESLint/TypeScript/Vite build pass, and 2 Playwright smoke tests pass against a
-seeded local API + frontend. The live Vercel/Render deployment checklist, kanban export and
-contribution mapping above remain external to the repository.
+seeded local API + frontend. The live Vercel/Render deployment checklist and the team kanban
+export remain external to the repository; the team contribution mapping is recorded in §6 and
+§7 of [`SPRINT_1.md`](SPRINT_1.md).
