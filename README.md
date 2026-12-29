@@ -551,8 +551,9 @@ sprint reports in [`docs/SPRINT_1.md`](docs/SPRINT_1.md) and [`docs/SPRINT_2.md`
 the audit brief in [`docs/CODE_AUDIT_PREPARATION.md`](docs/CODE_AUDIT_PREPARATION.md), UI
 screenshots in [`docs/screenshots/`](docs/screenshots/) and a `backend/Dockerfile` for container
 hosts. **Remaining release items are external to the repository:** verifying the live
-Vercel/Render deployment against the post-deploy checklist, exporting the team kanban board, and
-recording individual contributions in the sprint reports.
+Vercel/Render deployment against the post-deploy checklist and exporting the team kanban board.
+Individual contributions are recorded in [`docs/SPRINT_1.md`](docs/SPRINT_1.md) §7 and
+[`docs/SPRINT_2.md`](docs/SPRINT_2.md) §6.
 
 **Post-close hardening backlog is implemented:**
 
@@ -568,8 +569,7 @@ recording individual contributions in the sprint reports.
   `holiday-refresh.yml`), and Playwright end-to-end smoke tests in CI.
 
 **Still external to the repository:** verifying the live Vercel/Render deployment against the
-post-deploy checklist, exporting the team kanban board, and recording individual contributions in
-the sprint reports.
+post-deploy checklist and exporting the team kanban board.
 
 ### Security notes
 
